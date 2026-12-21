@@ -20,3 +20,8 @@ int g_armor_max_small = 32;       // 小装甲 上限，÷10
 int g_armor_min_large = 32;       // 大装甲 下限，÷10
 int g_armor_max_large = 55;       // 大装甲 上限，÷10
 int g_armor_max_angle = 35;       // 两灯条中心连线偏离水平的最大角度(度)
+
+// 相机图像处理相关
+int g_bin_thres = 60;       // 灰度二值化阈值
+int g_tophat_size = 23;     // 全局，建议范围 15-35，奇数
+int g_camera_front_len = 3; // 镜头前端到光心的距离
