@@ -15,6 +15,8 @@ int main()
         return -1;
     }
 
+    cv::Mat K, D;
+
     cv::namedWindow("params", cv::WINDOW_AUTOSIZE);
     cv::createTrackbar("原图减去背景后的亮度差", "params", &g_bin_thres, 255);
     cv::createTrackbar("单灯条 短边/长边 下限", "params", &g_light_min_ratio, 100); // 12~60
@@ -44,6 +46,14 @@ int main()
         {
             std::cout << "图片获取失败！" << std::endl;
             break;
+        }
+
+        if (K.empty()) // 用相机标定后得到参数后填入！！
+        {
+            K = (cv::Mat_<double>(3, 3) << 1098.606789649814, 0, 323.0289804485606,
+                 0, 1083.391910461627, 219.6706086718953,
+                 0, 0, 1); // 海康MV-CS016-10UC内参
+            D = (cv::Mat_<double>(1, 5) << -0.004548145842252231, -0.4092489008049446, 0.0006041861467505117, -0.001977068521187697, 2.203481246619798);
         }
 
         // ——————————————————————————————————————— 图片处理 —————————————————————————————————————————————————//
@@ -103,6 +113,41 @@ int main()
         {
             cv::line(result, a.left.top, a.right.bottom, cv::Scalar(0, 255, 0), 3);
             cv::line(result, a.left.bottom, a.right.top, cv::Scalar(0, 255, 0), 3);
+        }
+
+        for (auto &a : armors)
+        {
+            cv::line(result, a.left.top, a.right.bottom, cv::Scalar(0, 255, 0), 3);
+            cv::line(result, a.left.bottom, a.right.top, cv::Scalar(0, 255, 0), 3);
+
+            cv::Vec3d tv = a.tvec;
+            double yaw = 0;
+            if (solveArmorPnP(a, K, D, tv, yaw))
+            {
+                a.pnp_ok = true;
+                tv[2] -= static_cast<double>(g_camera_front_len) / 100;
+                a.distance = static_cast<float>(cv::norm(tv)); // 厘米转米
+                a.yaw = static_cast<float>(yaw);
+
+                const bool reliable = std::abs(yaw) < 60.0;
+                const cv::Scalar txt_color = reliable ? cv::Scalar(0, 255, 0) : cv::Scalar(128, 128, 128);
+                cv::putText(result,
+                            cv::format("%.2fm yaw%+.0f%s", a.distance, yaw, reliable ? "" : "?"),
+                            cv::Point2f(a.center.x - 45, a.center.y - 28),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.55, txt_color, 2);
+                cv::putText(result, cv::format("x%+.2f y%+.2f", tv[0], tv[1]),
+                            cv::Point2f(a.center.x - 45, a.center.y + 42),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.45, txt_color, 1);
+                a.tvec = tv;
+                // 粗略测距 vs PnP：板子正对时两个数应接近；板子转过去时 rough 会明显偏大
+                // cv::putText(result,
+                //             cv::format("rough%.2fm/pnp%.2fm", roughDistance(a, K.at<double>(0, 0)),
+                //                        a.distance),
+                //             cv::Point2f(a.center.x - 45, a.center.y - 50),
+                //             cv::FONT_HERSHEY_SIMPLEX, 0.5, txt_color, 2);
+            }
+
+            cv::putText(result, a.large ? "Large" : "Small", a.left.top, cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 255, 255), 2);
         }
 
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//

@@ -17,3 +17,5 @@ struct Armor
 };
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor);
+
+bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw);

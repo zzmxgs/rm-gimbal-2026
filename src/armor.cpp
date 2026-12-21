@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <opencv2/geometry.hpp>
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor)
 {
@@ -66,5 +67,31 @@ bool matcharmor(const Light &a, const Light &b, Armor &armor)
     }
 
     armor.center = (a.center + b.center) * 0.5f;
+    return true;
+}
+
+bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw)
+{
+    const double w = (a.large ? 225.0 : 135.0) / 1000.0;
+    const double h = 55.0 / 1000.0;
+
+    std::vector<cv::Point3d> obj = {
+        {0, w / 2, -h / 2},
+        {0, w / 2, h / 2},
+        {0, -w / 2, h / 2},
+        {0, -w / 2, -h / 2}};
+
+    std::vector<cv::Point2d> img = {a.left.bottom, a.left.top, a.right.top, a.right.bottom};
+
+    cv::Mat rvec, t;
+    if (!cv::solvePnP(obj, img, K, D, rvec, t, false, cv::SOLVEPNP_IPPE))
+        return false;
+
+    tvec = cv::Vec3d(t);
+
+    cv::Mat R;
+    cv::Rodrigues(rvec, R);
+    cv::Mat nx = R.col(0);
+    yaw = std::atan2(nx.at<double>(0), nx.at<double>(2)) * 180.0 / CV_PI;
     return true;
 }
