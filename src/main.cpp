@@ -1,6 +1,10 @@
+#include "params.h"
+#include "light.hpp"
+#include "armor.hpp"
+
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#include "params.h"
+#include <opencv2/geometry.hpp>
 
 int main()
 {
@@ -42,6 +46,7 @@ int main()
             break;
         }
 
+        // ——————————————————————————————————————— 图片处理 —————————————————————————————————————————————————//
         frame = img.clone();
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
@@ -51,9 +56,61 @@ int main()
 
         cv::threshold(top, bin_img, g_bin_thres, 255, cv::THRESH_BINARY);
 
+        // ——————————————————————————————————————— 识别部分 —————————————————————————————————————————————————//
+        std::vector<std::vector<cv::Point>> contours;
+        cv::findContours(bin_img, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+        std::vector<Light> light_bars;
+        light_bars.reserve(contours.size());
+        for (auto &c : contours)
+        {
+            if (c.size() < 5)
+                continue;
+            Light l = makelight(cv::minAreaRect(c));
+            if (!islight(l))
+                continue;
+            l.color = detectcolor(frame, c, l.rect);
+            if (l.color == -1)
+                continue;
+            light_bars.push_back(l);
+        }
+
+        std::vector<Armor> armors;
+        armors.reserve(light_bars.size());
+        for (size_t i = 0; i < light_bars.size(); ++i)
+        {
+            for (size_t j = i + 1; j < light_bars.size(); ++j)
+            {
+                if (containlight(light_bars[i], light_bars[j], light_bars))
+                    continue;
+                Armor a;
+                if (!matcharmor(light_bars[i], light_bars[j], a))
+                    continue;
+                armors.push_back(a);
+            }
+        }
+
+        cv::Mat result = frame.clone();
+        for (auto &l : light_bars)
+        {
+            cv::circle(result, l.top, 3, cv::Scalar(255, 255, 255), 2);
+            cv::circle(result, l.bottom, 3, cv::Scalar(255, 255, 255), 2);
+            cv::Scalar c = (l.color == kBlue) ? cv::Scalar(255, 0, 0) : cv::Scalar(0, 0, 255);
+            cv::line(result, l.top, l.bottom, c, 2);
+        }
+
+        for (auto &a : armors)
+        {
+            cv::line(result, a.left.top, a.right.bottom, cv::Scalar(0, 255, 0), 3);
+            cv::line(result, a.left.bottom, a.right.top, cv::Scalar(0, 255, 0), 3);
+        }
+
+        // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
+
         cv::imshow("原图", frame);
         cv::imshow("灰度图", top);
         cv::imshow("二值化效果", bin_img);
+        cv::imshow("识别效果", result);
 
         int key = cv::waitKey(1);
         if (key == 27) // ESC 退出
