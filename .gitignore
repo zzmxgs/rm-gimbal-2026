@@ -4,3 +4,6 @@ cmake-build-*/
 *.out
 .vscode/
 .idea/
+
+*.bak
+rm1.mp4
