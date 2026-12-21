@@ -1,0 +1,22 @@
+#include "params.h"
+
+// 选定识别颜色
+int g_detect_color = kRed; // kRed kBlue
+
+// 灯条相关参数
+int g_light_min_ratio = 5;           // 灯条 短边/长边 下限，÷100
+int g_light_max_ratio = 50;          // 灯条 短边/长边 上限，÷100
+int g_light_max_tilt = 50;           // 灯条偏离竖直的最大角度(度)
+int g_light_max_parallel_angle = 10; // 灯条间平行度最大值
+
+// 颜色相关参数
+int g_color_min_brightness = 60; // R 或 B 的均值下限
+int g_color_max_diff = 60;       //|R -B| 下限，排除中性色
+
+// 装甲板相关参数
+int g_armor_min_light_ratio = 60; // 两灯条长度比(短/长)下限，÷100
+int g_armor_min_small = 8;        // 小装甲 中心距/灯条长 下限，÷10
+int g_armor_max_small = 32;       // 小装甲 上限，÷10
+int g_armor_min_large = 32;       // 大装甲 下限，÷10
+int g_armor_max_large = 55;       // 大装甲 上限，÷10
+int g_armor_max_angle = 35;       // 两灯条中心连线偏离水平的最大角度(度)
