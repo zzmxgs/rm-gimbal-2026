@@ -4,12 +4,10 @@
 
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#if __has_include(<opencv2/geometry.hpp>)
-#include <opencv2/geometry.hpp> // OpenCV 5 moved some geometry APIs out of imgproc
-#endif
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <opencv2/geometry.hpp>
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor)
 {

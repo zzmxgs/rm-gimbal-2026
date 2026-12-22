@@ -7,11 +7,12 @@
 //    ./build/calib_min photos/*.jpg #计算内参
 // ============================================================
 #include <opencv2/opencv.hpp>
+#include <opencv2/geometry.hpp> // OpenCV5: projectPoints / getPerspectiveTransform 在这里
 #include <opencv2/calib3d.hpp>
+#include <opencv2/calib.hpp>
 #include <iostream>
 #include <string>
 #include <vector>
-#include "camera_source.hpp"
 
 // 棋盘格参数：内角点 9 列 x 6 行 => 实际方格 10 x 7
 static const int kCols = 9;
@@ -170,17 +171,31 @@ static int doCalib(const std::string &dir)
         std::cout << "已保存 calib_compare.png（左原图 / 右去畸变）\n";
     }
 
-    std::cout << "\n标定结果已写入 camera.yml，主程序会通过 --calib 自动读取它。\n";
+    std::cout << "\n把下面两行贴进 main3.cpp：\n";
+    std::cout << cv::format("K = (cv::Mat_<double>(3,3) << %.3f, 0, %.3f, 0, %.3f, %.3f, 0, 0, 1);\n",
+                            K.at<double>(0, 0), K.at<double>(0, 2), K.at<double>(1, 1),
+                            K.at<double>(1, 2));
+    std::cout << "D = (cv::Mat_<double>(1,5) << " << D.at<double>(0, 0) << ", " << D.at<double>(0, 1)
+              << ", " << D.at<double>(0, 2) << ", " << D.at<double>(0, 3) << ", "
+              << D.at<double>(0, 4) << ");\n";
     return 0;
 }
 
 // 摄像头拍照模式：按空格保存一帧（必须检测到棋盘格才保存）
 static int doCapture(const std::string &dir)
 {
-    cv::VideoCapture cap;
-    if (!open_camera(cap, true))
+    cv::VideoCapture cap(
+        "aravissrc exposure=30000 gain-auto=off gain=0 "
+        "! video/x-bayer,width=1440,height=1080 "
+        "! bayer2rgb "
+        "! videoconvert ! video/x-raw,format=BGR "
+        "! videoscale ! video/x-raw,width=640,height=480 "
+        "! appsink max-buffers=2 drop=true",
+        cv::CAP_GSTREAMER);
+
+    if (!cap.isOpened())
     {
-        std::cerr << "打不开树莓派 CSI 相机（先运行 rpicam-hello --list-cameras 检查）\n";
+        std::cerr << "打不开相机（检查：lsusb | grep 2bdf / 相机是否被 app 占用）\n";
         return 1;
     }
     // cap.set(cv::CAP_PROP_FRAME_WIDTH, 640);
