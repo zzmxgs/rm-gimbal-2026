@@ -139,12 +139,6 @@ int main()
                             cv::Point2f(a.center.x - 45, a.center.y + 42),
                             cv::FONT_HERSHEY_SIMPLEX, 0.45, txt_color, 1);
                 a.tvec = tv;
-                // 粗略测距 vs PnP：板子正对时两个数应接近；板子转过去时 rough 会明显偏大
-                // cv::putText(result,
-                //             cv::format("rough%.2fm/pnp%.2fm", roughDistance(a, K.at<double>(0, 0)),
-                //                        a.distance),
-                //             cv::Point2f(a.center.x - 45, a.center.y - 50),
-                //             cv::FONT_HERSHEY_SIMPLEX, 0.5, txt_color, 2);
             }
 
             cv::putText(result, a.large ? "Large" : "Small", a.left.top, cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 255, 255), 2);
