@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
-#include <opencv2/geometry.hpp>
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor)
 {

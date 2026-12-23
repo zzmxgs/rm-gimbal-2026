@@ -7,9 +7,7 @@
 //    ./build/calib_min photos/*.jpg #计算内参
 // ============================================================
 #include <opencv2/opencv.hpp>
-#include <opencv2/geometry.hpp> // OpenCV5: projectPoints / getPerspectiveTransform 在这里
 #include <opencv2/calib3d.hpp>
-#include <opencv2/calib.hpp>
 #include <iostream>
 #include <string>
 #include <vector>

@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
-#include <opencv2/geometry.hpp>
 
 Light makelight(const cv::RotatedRect &box)
 {
