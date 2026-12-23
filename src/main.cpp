@@ -4,7 +4,8 @@
 
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#include <opencv2/geometry.hpp>
+#include <opencv2/calib3d.hpp>
+#include <opencv2/imgproc.hpp>
 
 int main()
 {
@@ -22,21 +23,21 @@ int main()
 
     cv::Mat K, D;
 
-    cv::namedWindow("params", cv::WINDOW_AUTOSIZE);
-    cv::createTrackbar("原图减去背景后的亮度差", "params", &g_bin_thres, 255);
-    cv::createTrackbar("单灯条 短边/长边 下限", "params", &g_light_min_ratio, 100); // 12~60
-    cv::createTrackbar("单灯条 短边/长边 上限", "params", &g_light_max_ratio, 100);
-    cv::createTrackbar("小装甲板判定 最小值", "params", &g_armor_min_small, 100);
-    cv::createTrackbar("小装甲板判定 最大值", "params", &g_armor_max_small, 100);
-    cv::createTrackbar("大装甲板判定 最小值", "params", &g_armor_min_large, 100);
-    cv::createTrackbar("大装甲板判定 最大值", "params", &g_armor_max_large, 100);
-    cv::createTrackbar("两灯条长度比", "params", &g_armor_min_light_ratio, 100);
-    cv::createTrackbar("颜色", "params", &g_detect_color, 1);
-    cv::createTrackbar("|R -B| 下限", "params", &g_color_max_diff, 100);
-    cv::createTrackbar("灯心线偏平的最大角", "params", &g_armor_max_angle, 90);
-    cv::createTrackbar("灯条间平行度最大值", "params", &g_light_max_parallel_angle, 50);
-    cv::createTrackbar("R/B均值下限", "params", &g_color_min_brightness, 100);
-    cv::createTrackbar("tophat size", "params", &g_tophat_size, 30);
+    // cv::namedWindow("params", cv::WINDOW_AUTOSIZE);
+    // cv::createTrackbar("原图减去背景后的亮度差", "params", &g_bin_thres, 255);
+    // cv::createTrackbar("单灯条 短边/长边 下限", "params", &g_light_min_ratio, 100); // 12~60
+    // cv::createTrackbar("单灯条 短边/长边 上限", "params", &g_light_max_ratio, 100);
+    // cv::createTrackbar("小装甲板判定 最小值", "params", &g_armor_min_small, 100);
+    // cv::createTrackbar("小装甲板判定 最大值", "params", &g_armor_max_small, 100);
+    // cv::createTrackbar("大装甲板判定 最小值", "params", &g_armor_min_large, 100);
+    // cv::createTrackbar("大装甲板判定 最大值", "params", &g_armor_max_large, 100);
+    // cv::createTrackbar("两灯条长度比", "params", &g_armor_min_light_ratio, 100);
+    // cv::createTrackbar("颜色", "params", &g_detect_color, 1);
+    // cv::createTrackbar("|R -B| 下限", "params", &g_color_max_diff, 100);
+    // cv::createTrackbar("灯心线偏平的最大角", "params", &g_armor_max_angle, 90);
+    // cv::createTrackbar("灯条间平行度最大值", "params", &g_light_max_parallel_angle, 50);
+    // cv::createTrackbar("R/B均值下限", "params", &g_color_min_brightness, 100);
+    // cv::createTrackbar("tophat size", "params", &g_tophat_size, 30);
 
     cv::Mat img;
     cv::Mat frame;
