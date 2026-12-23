@@ -4,8 +4,6 @@ project(rm_gimbal_2026)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(OpenCV_DIR "/usr/local/lib/cmake/opencv5")
-
 find_package (OpenCV REQUIRED)
 
 include_directories(${OpenCV_INCLUDE_DIRS})

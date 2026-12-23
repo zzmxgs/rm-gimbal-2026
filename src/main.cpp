@@ -8,7 +8,12 @@
 
 int main()
 {
-    cv::VideoCapture cap(0);
+    const std::string pipeline =
+        "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
+        "videoconvert ! video/x-raw,format=BGR ! "
+        "appsink drop=true max-buffers=2 sync=false";
+
+    cv::VideoCapture cap(pipeline, cv::CAP_GSTREAMER);
     if (!cap.isOpened())
     {
         std::cout << "摄像头打开失败！" << std::endl;
@@ -146,10 +151,10 @@ int main()
 
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
 
-        cv::imshow("原图", frame);
-        cv::imshow("灰度图", top);
-        cv::imshow("二值化效果", bin_img);
-        cv::imshow("识别效果", result);
+        // cv::imshow("原图", frame);
+        // cv::imshow("灰度图", top);
+        // cv::imshow("二值化效果", bin_img);
+        // cv::imshow("识别效果", result);
 
         int key = cv::waitKey(1);
         if (key == 27) // ESC 退出
