@@ -1,7 +1,7 @@
 #include "params.h"
 
 // 选定识别颜色
-int g_detect_color = kRed; // kRed kBlue
+int g_detect_color = kBlue; // kRed kBlue
 
 // 灯条相关参数
 int g_light_min_ratio = 5;           // 灯条 短边/长边 下限，÷100

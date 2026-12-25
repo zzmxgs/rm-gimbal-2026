@@ -4,7 +4,7 @@
 //    ./calib synth <输出目录>   生成合成测试图（自检用，可选）
 //    ./calib calib <图片目录>   标定，输出 camera.yml + 去畸变对比图
 //    ./build/calib capture photos # 空格拍照，BOARD OK 才存
-//    ./build/calib_min photos/*.jpg #计算内参
+//    ./build/calib_min calib_photos/*.jpg #计算内参
 // ============================================================
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
@@ -183,23 +183,21 @@ static int doCalib(const std::string &dir)
 static int doCapture(const std::string &dir)
 {
     cv::VideoCapture cap(
-        "aravissrc exposure=30000 gain-auto=off gain=0 "
-        "! video/x-bayer,width=1440,height=1080 "
-        "! bayer2rgb "
-        "! videoconvert ! video/x-raw,format=BGR "
-        "! videoscale ! video/x-raw,width=640,height=480 "
-        "! appsink max-buffers=2 drop=true",
+        "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
+        "videoconvert ! video/x-raw,format=BGR ! "
+        "appsink max-buffers=2 drop=true",
         cv::CAP_GSTREAMER);
 
     if (!cap.isOpened())
     {
-        std::cerr << "打不开相机（检查：lsusb | grep 2bdf / 相机是否被 app 占用）\n";
+        std::cerr << "打不开相机（检查摄像头是否被 VLC/主程序占用）\n";
         return 1;
     }
     // cap.set(cv::CAP_PROP_FRAME_WIDTH, 640);
     // cap.set(cv::CAP_PROP_FRAME_HEIGHT, 480);
 
-    cv::namedWindow("capture", cv::WINDOW_AUTOSIZE);
+    cv::namedWindow("capture", cv::WINDOW_NORMAL);
+    cv::resizeWindow("capture", 640, 480);
     int saved = 0;
     cv::Mat frame;
     std::cout << "空格=保存（检测到棋盘格才存）  q/ESC=退出\n";

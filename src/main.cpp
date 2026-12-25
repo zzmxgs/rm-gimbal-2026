@@ -45,6 +45,10 @@ int main()
     cv::Mat top;
     cv::Mat bin_img;
 
+    cv::namedWindow("result", cv::WINDOW_NORMAL);
+cv::resizeWindow("result", 640, 480);
+
+    int frameid = 0;
     while (true)
     {
         cap.read(img);
@@ -54,12 +58,19 @@ int main()
             break;
         }
 
-        if (K.empty()) // 用相机标定后得到参数后填入！！
+        if (K.empty())
         {
-            K = (cv::Mat_<double>(3, 3) << 1098.606789649814, 0, 323.0289804485606,
-                 0, 1083.391910461627, 219.6706086718953,
-                 0, 0, 1); // 海康MV-CS016-10UC内参
-            D = (cv::Mat_<double>(1, 5) << -0.004548145842252231, -0.4092489008049446, 0.0006041861467505117, -0.001977068521187697, 2.203481246619798);
+            // 从 camera.yml 读取 Pi Camera v1.3 的 640x480 标定参数
+            cv::FileStorage fs("/home/gimbal/rm-gimbal-2026/camera.yml",
+                               cv::FileStorage::READ);
+            if (!fs.isOpened())
+            {
+                std::cerr << "无法打开 camera.yml" << std::endl;
+                return -1;
+            }
+            fs["camera_matrix"] >> K;
+            fs["distortion_coefficients"] >> D;
+            fs.release();
         }
 
         // ——————————————————————————————————————— 图片处理 —————————————————————————————————————————————————//
@@ -155,7 +166,12 @@ int main()
         // cv::imshow("原图", frame);
         // cv::imshow("灰度图", top);
         // cv::imshow("二值化效果", bin_img);
-        // cv::imshow("识别效果", result);
+        cv::imshow("result", result);
+
+	if(++frameid%30 == 0)
+	{
+	  cv::imwrite("/home/gimbal/result.jpg",result); 
+	}
 
         int key = cv::waitKey(1);
         if (key == 27) // ESC 退出

@@ -12,7 +12,7 @@ int main(int argc, char **argv)
     }
 
     const cv::Size pat(9, 6);
-    const float sq = 19.72f;
+    const float sq = 19.7359f;
 
     std::vector<cv::Point3f> obj;
     for (int r = 0; r < pat.height; ++r) // 为obj模版上的点赋值

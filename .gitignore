@@ -7,3 +7,6 @@ cmake-build-*/
 
 *.bak
 rm1.mp4
+# 本机标定原始照片和对比图
+calib_photos/
+calib_compare.png
