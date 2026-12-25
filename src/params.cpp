@@ -24,4 +24,4 @@ int g_armor_max_angle = 35;       // 两灯条中心连线偏离水平的最大�
 // 相机图像处理相关
 int g_bin_thres = 60;       // 灰度二值化阈值
 int g_tophat_size = 23;     // 全局，建议范围 15-35，奇数
-int g_camera_front_len = 3; // 镜头前端到光心的距离
+int g_camera_front_len = 0; // 镜头前端到光心的距离

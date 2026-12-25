@@ -68,7 +68,8 @@ cv::resizeWindow("result", 640, 480);
                 std::cerr << "无法打开 camera.yml" << std::endl;
                 return -1;
             }
-            fs["camera_matrix"] >> K;
+            //相机内参读取
+            fs["camera_matrix"] >> K;  
             fs["distortion_coefficients"] >> D;
             fs.release();
         }
@@ -164,8 +165,8 @@ cv::resizeWindow("result", 640, 480);
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
 
         // cv::imshow("原图", frame);
-        // cv::imshow("灰度图", top);
-        // cv::imshow("二值化效果", bin_img);
+        cv::imshow("top", top);
+        cv::imshow("bin_img", bin_img);
         cv::imshow("result", result);
 
 	if(++frameid%30 == 0)
