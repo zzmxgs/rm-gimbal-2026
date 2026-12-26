@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package (OpenCV REQUIRED)
+find_package(Threads REQUIRED)
 
 include_directories(${OpenCV_INCLUDE_DIRS})
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib)
@@ -14,8 +15,13 @@ add_executable(app
     src/params.cpp
     src/light.cpp
     src/armor.cpp
+    src/protocol.cpp
+    src/serial_port.cpp
+    src/color_receiver.cpp
+    src/aim_link.cpp
+    src/aim_target.cpp
 )
-target_link_libraries(app PRIVATE ${OpenCV_LIBS})
+target_link_libraries(app PRIVATE ${OpenCV_LIBS} Threads::Threads)
 
 # 相机标定工具
 add_executable(calib tools/calib.cpp)

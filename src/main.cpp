@@ -1,8 +1,12 @@
 #include "params.h"
 #include "light.hpp"
 #include "armor.hpp"
+#include "aim_link.hpp"
+#include "aim_target.hpp"
 
+#include <cmath>
 #include <iostream>
+#include <string>
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgproc.hpp>
@@ -21,23 +25,28 @@ int main()
         return -1;
     }
 
+    // 标定参数只加载一次。
     cv::Mat K, D;
+    {
+        cv::FileStorage fs("/home/gimbal/rm-gimbal-2026/camera.yml",
+                           cv::FileStorage::READ);
+        if (!fs.isOpened())
+        {
+            std::cerr << "无法打开 camera.yml" << std::endl;
+            return -1;
+        }
+        fs["camera_matrix"] >> K;
+        fs["distortion_coefficients"] >> D;
+        fs.release();
+    }
 
-    // cv::namedWindow("params", cv::WINDOW_AUTOSIZE);
-    // cv::createTrackbar("原图减去背景后的亮度差", "params", &g_bin_thres, 255);
-    // cv::createTrackbar("单灯条 短边/长边 下限", "params", &g_light_min_ratio, 100); // 12~60
-    // cv::createTrackbar("单灯条 短边/长边 上限", "params", &g_light_max_ratio, 100);
-    // cv::createTrackbar("小装甲板判定 最小值", "params", &g_armor_min_small, 100);
-    // cv::createTrackbar("小装甲板判定 最大值", "params", &g_armor_max_small, 100);
-    // cv::createTrackbar("大装甲板判定 最小值", "params", &g_armor_min_large, 100);
-    // cv::createTrackbar("大装甲板判定 最大值", "params", &g_armor_max_large, 100);
-    // cv::createTrackbar("两灯条长度比", "params", &g_armor_min_light_ratio, 100);
-    // cv::createTrackbar("颜色", "params", &g_detect_color, 1);
-    // cv::createTrackbar("|R -B| 下限", "params", &g_color_max_diff, 100);
-    // cv::createTrackbar("灯心线偏平的最大角", "params", &g_armor_max_angle, 90);
-    // cv::createTrackbar("灯条间平行度最大值", "params", &g_light_max_parallel_angle, 50);
-    // cv::createTrackbar("R/B均值下限", "params", &g_color_min_brightness, 100);
-    // cv::createTrackbar("tophat size", "params", &g_tophat_size, 30);
+    // 串口、50Hz 发送、CRC、颜色接收都在 AimLink 内部。
+    AimLink link;
+    if (!link.open("/dev/serial0", 115200))
+    {
+        std::cerr << "串口打开失败: /dev/serial0" << std::endl;
+        return -1;
+    }
 
     cv::Mat img;
     cv::Mat frame;
@@ -46,7 +55,7 @@ int main()
     cv::Mat bin_img;
 
     cv::namedWindow("result", cv::WINDOW_NORMAL);
-cv::resizeWindow("result", 640, 480);
+    cv::resizeWindow("result", 640, 480);
 
     int frameid = 0;
     while (true)
@@ -58,20 +67,11 @@ cv::resizeWindow("result", 640, 480);
             break;
         }
 
-        if (K.empty())
+        // 电控发来 0/1：0 红，1 蓝。
+        const int requestedColor = link.requestedColor();
+        if (requestedColor == kRed || requestedColor == kBlue)
         {
-            // 从 camera.yml 读取 Pi Camera v1.3 的 640x480 标定参数
-            cv::FileStorage fs("/home/gimbal/rm-gimbal-2026/camera.yml",
-                               cv::FileStorage::READ);
-            if (!fs.isOpened())
-            {
-                std::cerr << "无法打开 camera.yml" << std::endl;
-                return -1;
-            }
-            //相机内参读取
-            fs["camera_matrix"] >> K;  
-            fs["distortion_coefficients"] >> D;
-            fs.release();
+            g_detect_color = requestedColor;
         }
 
         // ——————————————————————————————————————— 图片处理 —————————————————————————————————————————————————//
@@ -143,6 +143,12 @@ cv::resizeWindow("result", 640, 480);
             if (solveArmorPnP(a, K, D, tv, yaw))
             {
                 a.pnp_ok = true;
+
+                // 目标方向误差角：yaw 右正；协议 pitch 抬头正，所以对图像 y 取反。
+                a.yaw_err = static_cast<float>(std::atan2(tv[0], tv[2]) * 180.0 / CV_PI);
+                a.pitch_err = static_cast<float>(-std::atan2(tv[1], tv[2]) * 180.0 / CV_PI);
+                a.roll_err = 0.f;
+
                 tv[2] -= static_cast<double>(g_camera_front_len) / 100;
                 a.distance = static_cast<float>(cv::norm(tv)); // 厘米转米
                 a.yaw = static_cast<float>(yaw);
@@ -162,8 +168,11 @@ cv::resizeWindow("result", 640, 480);
             cv::putText(result, a.large ? "Large" : "Small", a.left.top, cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 255, 255), 2);
         }
 
-        // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
+        // 选目标并交给 AimLink；发送细节不在主函数里。
+        const AimTarget target = selectAimTarget(armors, img.size());
+        link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
 
+        // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
         // cv::imshow("原图", frame);
         cv::imshow("top", top);
         cv::imshow("bin_img", bin_img);
