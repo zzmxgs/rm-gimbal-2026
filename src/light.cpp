@@ -77,7 +77,9 @@ int detectcolor(const cv::Mat &bgr, const std::vector<cv::Point> &contour, const
     if (diff_rb < g_color_max_diff)
         return -1;
 
-    return (s[0] < s[2] ? kRed : kBlue);
+    int result = s[0] < s[2] ? kRed : kBlue;
+    if(result != g_detect_color)return -1;
+    return result;
 }
 
 bool containlight(const Light &a, const Light &b, const std::vector<Light> &lights)

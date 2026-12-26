@@ -15,6 +15,7 @@ Light makelight(const cv::RotatedRect &box);
 
 bool islight(const Light &l);
 
+//只返回选中的颜色，其他颜色返回 -1
 int detectcolor(const cv::Mat &bgr, const std::vector<cv::Point> &contour, const cv::RotatedRect &box);
 
 bool containlight(const Light &a, const Light &b, const std::vector<Light> &lights);
