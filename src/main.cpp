@@ -174,8 +174,8 @@ int main()
 
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
         // cv::imshow("原图", frame);
-        cv::imshow("top", top);
-        cv::imshow("bin_img", bin_img);
+        // cv::imshow("top", top);
+        // cv::imshow("bin_img", bin_img);
         cv::imshow("result", result);
 
 	if(++frameid%30 == 0)
@@ -186,6 +186,10 @@ int main()
         int key = cv::waitKey(1);
         if (key == 27) // ESC 退出
             break;
+        if (key == 'c')
+        {
+            g_detect_color = (g_detect_color == kBlue) ? kRed : kBlue;
+        }
         if (key == ' ')
             cv::waitKey(0); // 空格：暂停 按任意键继续
     }
