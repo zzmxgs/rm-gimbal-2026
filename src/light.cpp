@@ -84,11 +84,15 @@ int detectcolor(const cv::Mat &bgr, const std::vector<cv::Point> &contour, const
 
     if (max_rb < static_cast<float>(g_color_min_brightness))
         return -1;
-    if (diff_rb < g_color_max_diff)
-        return -1;
 
-    int result = s[0] < s[2] ? kRed : kBlue;
-    if(result != g_detect_color)return -1;
+    const int result = s[0] < s[2] ? kRed : kBlue;
+    const float diff_threshold = (result == kRed)
+                                     ? static_cast<float>(g_color_max_diff)
+                                     : static_cast<float>(g_color_max_diff_blue);
+    if (diff_rb < diff_threshold)
+        return -1;
+    if (result != g_detect_color)
+        return -1;
     return result;
 }
 
