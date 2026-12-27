@@ -17,7 +17,7 @@ int main(int argc, char** argv)
 {
     // 用法：
     //   ./build/app                      摄像头 + 串口
-    //   ./build/app <视频> [red|blue] [灰度阈值|tophat:阈值]  离线视频测试
+    //   ./build/app <视频> [red|blue] [灰度阈值|tophat:阈值|color:阈值] [native]  离线视频测试
     const bool videoMode = (argc >= 2);
     const std::string pipeline =
         "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
@@ -57,11 +57,14 @@ int main(int argc, char** argv)
     // 默认走灰度直接阈值；离线可传阈值，或 tophat:阈值 来测试 Top-Hat。
     int directThreshold = g_gray_threshold;
     int topHatThreshold = g_bin_thres;
+    int colorTopHatThreshold = 35;
     bool useTophat = g_use_tophat;
+    bool useColorTophat = false;
     if (videoMode && argc >= 4)
     {
         const std::string mode = argv[3];
         const std::string topHatPrefix = "tophat:";
+        const std::string colorTopHatPrefix = "color:";
         if (mode.rfind(topHatPrefix, 0) == 0)
         {
             topHatThreshold = std::atoi(mode.substr(topHatPrefix.size()).c_str());
@@ -71,6 +74,16 @@ int main(int argc, char** argv)
                 return -1;
             }
             useTophat = true;
+        }
+        else if (mode.rfind(colorTopHatPrefix, 0) == 0)
+        {
+            colorTopHatThreshold = std::atoi(mode.substr(colorTopHatPrefix.size()).c_str());
+            if (colorTopHatThreshold < 0 || colorTopHatThreshold > 255)
+            {
+                std::cerr << "颜色差 Top-Hat 阈值必须在 0~255 之间" << std::endl;
+                return -1;
+            }
+            useColorTophat = true;
         }
         else
         {
@@ -83,6 +96,9 @@ int main(int argc, char** argv)
             useTophat = false;
         }
     }
+
+    // 第 4 个参数 native：保留视频原始分辨率，不拉伸到 640x480。
+    const bool nativeVideo = videoMode && argc >= 5 && std::string(argv[4]) == "native";
 
     // 标定参数只加载一次。
     cv::Mat K, D;
@@ -121,7 +137,13 @@ int main(int argc, char** argv)
     }
 
     cv::VideoWriter videoWriter;
-    const cv::Size videoSize(640, 480);
+    cv::Size videoSize(640, 480);
+    if (nativeVideo)
+    {
+        videoSize = cv::Size(
+            static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH)),
+            static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT)));
+    }
     if (videoMode)
     {
         double fps = cap.get(cv::CAP_PROP_FPS);
@@ -170,7 +192,23 @@ int main(int argc, char** argv)
         frame = img.clone();
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
-        if (!useTophat)
+        if (useColorTophat)
+        {
+            // 白背景下用当前颜色的通道差做 Top-Hat：白色/中性色差接近 0，红/蓝灯条差大。
+            cv::Mat channels[3];
+            cv::split(frame, channels);
+            cv::Mat colorDiff;
+            if (g_detect_color == kRed)
+                cv::subtract(channels[2], channels[0], colorDiff);
+            else
+                cv::subtract(channels[0], channels[2], colorDiff);
+
+            const int k = (g_tophat_size % 2 == 0) ? g_tophat_size + 1 : g_tophat_size;
+            cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(k, k));
+            cv::morphologyEx(colorDiff, top, cv::MORPH_TOPHAT, kernel);
+            cv::threshold(top, bin_img, colorTopHatThreshold, 255, cv::THRESH_BINARY);
+        }
+        else if (!useTophat)
         {
             // sp_vision_25 传统分支：灰度图直接二值化，不做 Top-Hat。
             cv::threshold(gray, bin_img, directThreshold, 255, cv::THRESH_BINARY);
