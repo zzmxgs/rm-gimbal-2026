@@ -6,6 +6,7 @@
 #include "target_tracker.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <opencv2/opencv.hpp>
@@ -16,7 +17,7 @@ int main(int argc, char** argv)
 {
     // 用法：
     //   ./build/app                      摄像头 + 串口
-    //   ./build/app <视频> [red|blue]     离线视频测试，不打开串口、不弹窗
+    //   ./build/app <视频> [red|blue] [灰度阈值]  离线视频测试；给阈值时用直接灰度阈值
     const bool videoMode = (argc >= 2);
     const std::string pipeline =
         "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
@@ -51,6 +52,20 @@ int main(int argc, char** argv)
             std::cerr << "颜色参数只能是 red 或 blue" << std::endl;
             return -1;
         }
+    }
+
+    // 默认走灰度直接阈值；离线传 0~255 可覆盖阈值并强制直接阈值。
+    int directThreshold = g_gray_threshold;
+    bool useTophat = g_use_tophat;
+    if (videoMode && argc >= 4)
+    {
+        directThreshold = std::atoi(argv[3]);
+        if (directThreshold < 0 || directThreshold > 255)
+        {
+            std::cerr << "灰度阈值必须在 0~255 之间" << std::endl;
+            return -1;
+        }
+        useTophat = false;
     }
 
     // 标定参数只加载一次。
@@ -109,6 +124,7 @@ int main(int argc, char** argv)
     TargetTracker tracker;
     int frameid = 0;
     int videoFrames = 0;
+    int detectedFrames = 0;
     while (true)
     {
         cap.read(img);
@@ -138,11 +154,19 @@ int main(int argc, char** argv)
         frame = img.clone();
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
-        const int k = (g_tophat_size % 2 == 0) ? g_tophat_size + 1 : g_tophat_size;
-        cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(k, k));
-        cv::morphologyEx(gray, top, cv::MORPH_TOPHAT, kernel);
+        if (!useTophat)
+        {
+            // sp_vision_25 传统分支：灰度图直接二值化，不做 Top-Hat。
+            cv::threshold(gray, bin_img, directThreshold, 255, cv::THRESH_BINARY);
+        }
+        else
+        {
+            const int k = (g_tophat_size % 2 == 0) ? g_tophat_size + 1 : g_tophat_size;
+            cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(k, k));
+            cv::morphologyEx(gray, top, cv::MORPH_TOPHAT, kernel);
 
-        cv::threshold(top, bin_img, g_bin_thres, 255, cv::THRESH_BINARY);
+            cv::threshold(top, bin_img, g_bin_thres, 255, cv::THRESH_BINARY);
+        }
 
         // ——————————————————————————————————————— 识别部分 —————————————————————————————————————————————————//
         std::vector<std::vector<cv::Point>> contours;
@@ -179,6 +203,10 @@ int main(int argc, char** argv)
             }
         }
         deduplicateArmors(armors);
+        if (videoMode && !armors.empty())
+        {
+            ++detectedFrames;
+        }
 
         cv::Mat result = frame.clone();
         for (auto &l : light_bars)
@@ -273,6 +301,7 @@ int main(int argc, char** argv)
     {
         videoWriter.release();
         std::cout << "视频测试完成，共 " << videoFrames
+                  << " 帧，检测到装甲板 " << detectedFrames
                   << " 帧，输出 /home/gimbal/video_result.avi" << std::endl;
     }
 
