@@ -28,8 +28,8 @@ float g_armor_max_side_ratio = 1.5f;
 float g_armor_max_rectangular_error = 25.0f;
 
 // 相机图像处理相关
-int g_bin_thres = 60;         // Top-Hat 二值化阈值
+int g_bin_thres = 25;         // Top-Hat 二值化阈值；白背景/暗灯条实测取 25
 int g_tophat_size = 23;       // 全局，建议范围 15-35，奇数
-bool g_use_tophat = false;    // 默认走 Tongji 风格灰度直接阈值
-int g_gray_threshold = 105;   // 手机视频扫描结果；Pi Camera 仍需实测
+bool g_use_tophat = true;     // 默认保留 Top-Hat，先抑制大面积背景
+int g_gray_threshold = 105;   // 直接灰度阈值备用；手机视频扫描值
 int g_camera_front_len = 0;   // 镜头前端到光心的距离

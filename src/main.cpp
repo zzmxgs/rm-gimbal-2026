@@ -17,7 +17,7 @@ int main(int argc, char** argv)
 {
     // 用法：
     //   ./build/app                      摄像头 + 串口
-    //   ./build/app <视频> [red|blue] [灰度阈值]  离线视频测试；给阈值时用直接灰度阈值
+    //   ./build/app <视频> [red|blue] [灰度阈值|tophat:阈值]  离线视频测试
     const bool videoMode = (argc >= 2);
     const std::string pipeline =
         "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
@@ -54,18 +54,34 @@ int main(int argc, char** argv)
         }
     }
 
-    // 默认走灰度直接阈值；离线传 0~255 可覆盖阈值并强制直接阈值。
+    // 默认走灰度直接阈值；离线可传阈值，或 tophat:阈值 来测试 Top-Hat。
     int directThreshold = g_gray_threshold;
+    int topHatThreshold = g_bin_thres;
     bool useTophat = g_use_tophat;
     if (videoMode && argc >= 4)
     {
-        directThreshold = std::atoi(argv[3]);
-        if (directThreshold < 0 || directThreshold > 255)
+        const std::string mode = argv[3];
+        const std::string topHatPrefix = "tophat:";
+        if (mode.rfind(topHatPrefix, 0) == 0)
         {
-            std::cerr << "灰度阈值必须在 0~255 之间" << std::endl;
-            return -1;
+            topHatThreshold = std::atoi(mode.substr(topHatPrefix.size()).c_str());
+            if (topHatThreshold < 0 || topHatThreshold > 255)
+            {
+                std::cerr << "Top-Hat 阈值必须在 0~255 之间" << std::endl;
+                return -1;
+            }
+            useTophat = true;
         }
-        useTophat = false;
+        else
+        {
+            directThreshold = std::atoi(mode.c_str());
+            if (directThreshold < 0 || directThreshold > 255)
+            {
+                std::cerr << "灰度阈值必须在 0~255 之间" << std::endl;
+                return -1;
+            }
+            useTophat = false;
+        }
     }
 
     // 标定参数只加载一次。
@@ -165,7 +181,7 @@ int main(int argc, char** argv)
             cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(k, k));
             cv::morphologyEx(gray, top, cv::MORPH_TOPHAT, kernel);
 
-            cv::threshold(top, bin_img, g_bin_thres, 255, cv::THRESH_BINARY);
+            cv::threshold(top, bin_img, topHatThreshold, 255, cv::THRESH_BINARY);
         }
 
         // ——————————————————————————————————————— 识别部分 —————————————————————————————————————————————————//

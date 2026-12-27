@@ -33,8 +33,8 @@ extern float g_armor_max_side_ratio;       // 长灯长 / 短灯长 的上限
 extern float g_armor_max_rectangular_error; // 灯条与中心连线垂直度的最大误差(度)
 
 // 相机图像处理相关
-extern int g_bin_thres;        // Top-Hat 二值化阈值
+extern int g_bin_thres;        // Top-Hat 二值化阈值，当前默认 25
 extern int g_tophat_size;      // 全局，建议范围 15-35，奇数
-extern bool g_use_tophat;      // false：灰度直接阈值(默认)；true：退回 Top-Hat
-extern int g_gray_threshold;   // 灰度直接阈值，当前视频测试建议 105
+extern bool g_use_tophat;      // 默认 true：先用 Top-Hat 抑制大面积背景
+extern int g_gray_threshold;   // 关掉 Top-Hat 时使用的灰度直接阈值
 extern int g_camera_front_len; // 镜头前端到光心的距离
