@@ -3,6 +3,7 @@
 #include "armor.hpp"
 #include "aim_link.hpp"
 #include "aim_target.hpp"
+#include "target_tracker.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -11,18 +12,45 @@
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgproc.hpp>
 
-int main()
+int main(int argc, char** argv)
 {
+    // 用法：
+    //   ./build/app                      摄像头 + 串口
+    //   ./build/app <视频> [red|blue]     离线视频测试，不打开串口、不弹窗
+    const bool videoMode = (argc >= 2);
     const std::string pipeline =
         "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
         "videoconvert ! video/x-raw,format=BGR ! "
         "appsink drop=true max-buffers=2 sync=false";
 
-    cv::VideoCapture cap(pipeline, cv::CAP_GSTREAMER);
+    cv::VideoCapture cap;
+    if (videoMode)
+    {
+        cap.open(argv[1]);
+    }
+    else
+    {
+        cap.open(pipeline, cv::CAP_GSTREAMER);
+    }
     if (!cap.isOpened())
     {
-        std::cout << "摄像头打开失败！" << std::endl;
+        std::cout << (videoMode ? "视频打开失败！" : "摄像头打开失败！") << std::endl;
         return -1;
+    }
+
+    // 离线视频测试可指定颜色；摄像头模式仍由电控或 c 键控制。
+    if (videoMode && argc >= 3)
+    {
+        const std::string colorArg = argv[2];
+        if (colorArg == "red")
+            g_detect_color = kRed;
+        else if (colorArg == "blue")
+            g_detect_color = kBlue;
+        else
+        {
+            std::cerr << "颜色参数只能是 red 或 blue" << std::endl;
+            return -1;
+        }
     }
 
     // 标定参数只加载一次。
@@ -41,8 +69,9 @@ int main()
     }
 
     // 串口、50Hz 发送、CRC、颜色接收都在 AimLink 内部。
+    // 离线视频只检验识别，不需要电控和串口。
     AimLink link;
-    if (!link.open("/dev/serial0", 115200))
+    if (!videoMode && !link.open("/dev/serial0", 115200))
     {
         std::cerr << "串口打开失败: /dev/serial0" << std::endl;
         return -1;
@@ -54,10 +83,32 @@ int main()
     cv::Mat top;
     cv::Mat bin_img;
 
-    cv::namedWindow("result", cv::WINDOW_NORMAL);
-    cv::resizeWindow("result", 640, 480);
+    if (!videoMode)
+    {
+        cv::namedWindow("result", cv::WINDOW_NORMAL);
+        cv::resizeWindow("result", 640, 480);
+    }
 
+    cv::VideoWriter videoWriter;
+    const cv::Size videoSize(640, 480);
+    if (videoMode)
+    {
+        double fps = cap.get(cv::CAP_PROP_FPS);
+        if (fps < 1.0)
+            fps = 30.0;
+        videoWriter.open("/home/gimbal/video_result.avi",
+                         cv::VideoWriter::fourcc('M', 'J', 'P', 'G'),
+                         fps, videoSize);
+        if (!videoWriter.isOpened())
+        {
+            std::cerr << "无法创建 /home/gimbal/video_result.avi" << std::endl;
+            return -1;
+        }
+    }
+
+    TargetTracker tracker;
     int frameid = 0;
+    int videoFrames = 0;
     while (true)
     {
         cap.read(img);
@@ -67,11 +118,20 @@ int main()
             break;
         }
 
-        // 电控发来 0/1：0 红，1 蓝。
-        const int requestedColor = link.requestedColor();
-        if (requestedColor == kRed || requestedColor == kBlue)
+        // 录制视频的分辨率/比例与 Pi 相机不同，统一缩放到 640x480 后再识别。
+        if (videoMode && img.size() != videoSize)
         {
-            g_detect_color = requestedColor;
+            cv::resize(img, img, videoSize);
+        }
+
+        if (!videoMode)
+        {
+            // 电控发来 0/1：0 红，1 蓝。
+            const int requestedColor = link.requestedColor();
+            if (requestedColor == kRed || requestedColor == kBlue)
+            {
+                g_detect_color = requestedColor;
+            }
         }
 
         // ——————————————————————————————————————— 图片处理 —————————————————————————————————————————————————//
@@ -168,33 +228,54 @@ int main()
             cv::putText(result, a.large ? "Large" : "Small", a.left.top, cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 255, 255), 2);
         }
 
-        // 选目标并交给 AimLink；发送细节不在主函数里。
-        const AimTarget target = selectAimTarget(armors, img.size());
-        link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
+        // 视频测试只检验识别结果；摄像头模式才走跟随目标选择并发送给电控。
+        AimTarget target;
+        if (videoMode)
+        {
+            target = selectAimTarget(armors, img.size());
+        }
+        else
+        {
+            target = tracker.update(armors, img.size());
+            link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
+        }
 
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
-        // cv::imshow("原图", frame);
-        // cv::imshow("top", top);
-        // cv::imshow("bin_img", bin_img);
-        cv::imshow("result", result);
-
-	if(++frameid%30 == 0)
-	{
-	  cv::imwrite("/home/gimbal/result.jpg",result); 
-	}
-
-        int key = cv::waitKey(1);
-        if (key == 27) // ESC 退出
-            break;
-        if (key == 'c')
+        if (videoMode)
         {
-            g_detect_color = (g_detect_color == kBlue) ? kRed : kBlue;
+            videoWriter.write(result);
+            ++videoFrames;
         }
-        if (key == ' ')
-            cv::waitKey(0); // 空格：暂停 按任意键继续
+        else
+        {
+            cv::imshow("result", result);
+
+            if (++frameid % 30 == 0)
+            {
+                cv::imwrite("/home/gimbal/result.jpg", result);
+            }
+
+            int key = cv::waitKey(1);
+            if (key == 27) // ESC 退出
+                break;
+            if (key == 'c')
+            {
+                g_detect_color = (g_detect_color == kBlue) ? kRed : kBlue;
+            }
+            if (key == ' ')
+                cv::waitKey(0); // 空格：暂停 按任意键继续
+        }
+    }
+
+    if (videoMode)
+    {
+        videoWriter.release();
+        std::cout << "视频测试完成，共 " << videoFrames
+                  << " 帧，输出 /home/gimbal/video_result.avi" << std::endl;
     }
 
     cap.release();
-    cv::destroyAllWindows();
+    if (!videoMode)
+        cv::destroyAllWindows();
     return 0;
 }

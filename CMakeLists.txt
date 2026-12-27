@@ -20,6 +20,8 @@ add_executable(app
     src/color_receiver.cpp
     src/aim_link.cpp
     src/aim_target.cpp
+    src/target_tracker.cpp
+    src/tracker1d.cpp
 )
 target_link_libraries(app PRIVATE ${OpenCV_LIBS} Threads::Threads)
 
