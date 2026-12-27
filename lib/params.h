@@ -26,6 +26,12 @@ extern int g_armor_min_large;       // 大装甲 下限，÷10
 extern int g_armor_max_large;       // 大装甲 上限，÷10
 extern int g_armor_max_angle;       // 两灯条中心连线偏离水平的最大角度(度)
 
+// 参考 sp_vision_25 的装甲板几何约束
+extern float g_armor_min_ratio;            // 两灯中心距 / 最长灯长 的下限
+extern float g_armor_max_ratio;            // 两灯中心距 / 最长灯长 的上限
+extern float g_armor_max_side_ratio;       // 长灯长 / 短灯长 的上限
+extern float g_armor_max_rectangular_error; // 灯条与中心连线垂直度的最大误差(度)
+
 // 相机图像处理相关
 extern int g_bin_thres;        // 灰度二值化阈值
 extern int g_tophat_size;      // 全局，建议范围 15-35，奇数

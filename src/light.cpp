@@ -25,6 +25,7 @@ Light makelight(const cv::RotatedRect &box)
 
     l.tilt = static_cast<float>(std::atan2(std::abs(l.top.x - l.bottom.x), std::abs(l.top.y - l.bottom.y)) * 180.0 / CV_PI);
     // 不是「中心点到顶点」，而是 top 连到 bottom 这条轴线，偏离竖直方向多少度,算出来的就是「歪了多少」
+    l.angle = static_cast<float>(std::atan2(l.bottom.y - l.top.y, l.bottom.x - l.top.x));
     return l;
 }
 

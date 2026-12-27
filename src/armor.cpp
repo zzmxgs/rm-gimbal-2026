@@ -6,6 +6,7 @@
 #include <opencv2/opencv.hpp>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor)
@@ -52,21 +53,138 @@ bool matcharmor(const Light &a, const Light &b, Armor &armor)
     if (std::abs(a.tilt - b.tilt) > g_light_max_parallel_angle)
         return false;
 
-    if (a.center.x < b.center.x)
+    // 先按图像 x 坐标确定左右，后面的垂直误差和 PnP 都依赖正确的左右顺序。
+    const Light *left = &a;
+    const Light *right = &b;
+    if (left->center.x > right->center.x)
     {
-        armor.left = a;
-        armor.right = b;
-    }
-    if (a.center.x > b.center.x)
-    {
-        armor.left = b;
-        armor.right = a;
-        // 数字识别：透视变换要用 left.bottom / left.top / right.top / right.bottom 四个点。左右一乱，变换出来的数字图就是水平镜像的——「2」看起来像「S」，分类器直接失效。
-        // PnP 姿态：模型点的 y 是「左正右负」。左右搞反，解出来的装甲板 yaw 会差 180°，跟踪器以为目标背对着你。
+        std::swap(left, right);
     }
 
-    armor.center = (a.center + b.center) * 0.5f;
+    // 与 sp_vision_25 传统检测一致的装甲板几何约束。
+    const float max_len = std::max(left->length, right->length);
+    const float min_len = std::min(left->length, right->length);
+    if (max_len <= 1e-6f || min_len <= 1e-6f)
+    {
+        return false;
+    }
+
+    const float center_dist = static_cast<float>(cv::norm(left->center - right->center));
+    const float armor_ratio = center_dist / max_len;
+    if (armor_ratio < g_armor_min_ratio || armor_ratio > g_armor_max_ratio)
+    {
+        return false;
+    }
+
+    const float side_ratio = max_len / min_len;
+    if (side_ratio > g_armor_max_side_ratio)
+    {
+        return false;
+    }
+
+    const float roll = std::atan2(right->center.y - left->center.y,
+                                  right->center.x - left->center.x);
+    const auto perpendicular_error = [roll](float light_angle)
+    {
+        float err = light_angle - roll - static_cast<float>(CV_PI / 2.0);
+        err = std::atan2(std::sin(err), std::cos(err));
+        return std::abs(err) * 180.0f / static_cast<float>(CV_PI);
+    };
+    const float rectangular_error =
+        std::max(perpendicular_error(left->angle), perpendicular_error(right->angle));
+    if (rectangular_error > g_armor_max_rectangular_error)
+    {
+        return false;
+    }
+
+    armor.left = *left;
+    armor.right = *right;
+    armor.center = (left->center + right->center) * 0.5f;
+    armor.ratio = armor_ratio;
+    armor.side_ratio = side_ratio;
+    armor.rectangular_error = rectangular_error;
     return true;
+}
+
+void deduplicateArmors(std::vector<Armor> &armors)
+{
+    const size_t n = armors.size();
+    std::vector<bool> removed(n, false);
+
+    auto width = [](const Armor &a)
+    {
+        return static_cast<float>(cv::norm(a.left.center - a.right.center));
+    };
+    auto geometry_error = [](const Armor &a)
+    {
+        const float ideal_ratio = a.large ? 4.0f : 2.4f;
+        return std::abs(a.ratio - ideal_ratio) / ideal_ratio +
+               std::abs(a.side_ratio - 1.0f) +
+               a.rectangular_error / g_armor_max_rectangular_error;
+    };
+
+    for (size_t i = 0; i < n; ++i)
+    {
+        if (removed[i])
+        {
+            continue;
+        }
+        for (size_t j = i + 1; j < n; ++j)
+        {
+            if (removed[j])
+            {
+                continue;
+            }
+
+            const int il = armors[i].left.id;
+            const int ir = armors[i].right.id;
+            const int jl = armors[j].left.id;
+            const int jr = armors[j].right.id;
+            const bool same_side = (il >= 0 && (il == jl || ir == jr));
+            const bool cross_side = (il >= 0 && (il == jr || ir == jl));
+            if (!same_side && !cross_side)
+            {
+                continue;
+            }
+
+            bool remove_i = false;
+            if (same_side)
+            {
+                // 与 sp_vision_25 的思路相同：同侧共用灯条时保留较小的装甲板。
+                const float wi = width(armors[i]);
+                const float wj = width(armors[j]);
+                if (wi < wj)
+                    remove_i = false;
+                else if (wj < wi)
+                    remove_i = true;
+                else
+                    remove_i = geometry_error(armors[i]) > geometry_error(armors[j]);
+            }
+            else
+            {
+                // 交叉共用灯条时保留几何质量更好的候选。
+                remove_i = geometry_error(armors[i]) > geometry_error(armors[j]);
+            }
+
+            if (remove_i)
+            {
+                removed[i] = true;
+                break;
+            }
+            removed[j] = true;
+        }
+    }
+
+    std::vector<Armor> kept;
+    kept.reserve(n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        if (!removed[i])
+        {
+            kept.push_back(armors[i]);
+        }
+    }
+    armors.swap(kept);
 }
 
 bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw)

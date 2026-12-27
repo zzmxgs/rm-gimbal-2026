@@ -7,6 +7,10 @@ struct Armor
     Light left, right;
     cv::Point2f center;
     bool large = false;
+    // sp_vision_25 风格的几何量，用于过滤和去重
+    float ratio = 0.f;             // 两灯中心距 / 最长灯条长度
+    float side_ratio = 0.f;        // 长灯条长度 / 短灯条长度
+    float rectangular_error = 0.f; // 灯条相对中心连线的垂直误差(度)
     float distance = 0.f;
     float yaw = 0.f;
     bool pnp_ok = false;
@@ -25,5 +29,8 @@ struct Armor
 };
 
 bool matcharmor(const Light &a, const Light &b, Armor &armor);
+
+// 共用同一根灯条的候选只保留一个，避免一灯多配。
+void deduplicateArmors(std::vector<Armor> &armors);
 
 bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw);

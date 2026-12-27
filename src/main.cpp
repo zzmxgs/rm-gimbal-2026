@@ -160,6 +160,7 @@ int main(int argc, char** argv)
             l.color = detectcolor(frame, c, l.rect);
             if (l.color == -1)
                 continue;
+            l.id = static_cast<int>(light_bars.size());
             light_bars.push_back(l);
         }
 
@@ -177,6 +178,7 @@ int main(int argc, char** argv)
                 armors.push_back(a);
             }
         }
+        deduplicateArmors(armors);
 
         cv::Mat result = frame.clone();
         for (auto &l : light_bars)
