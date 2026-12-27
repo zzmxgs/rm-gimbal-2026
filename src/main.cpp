@@ -19,8 +19,13 @@ int main(int argc, char** argv)
     //   ./build/app                      摄像头 + 串口
     //   ./build/app <视频> [red|blue] [灰度阈值|tophat:阈值|color:阈值] [native]  离线视频测试
     const bool videoMode = (argc >= 2);
+    // 设置 GIMBAL_HEADLESS=1 时不弹窗，只跑采集/识别/串口，便于测控制帧率。
+    const bool headless = (std::getenv("GIMBAL_HEADLESS") != nullptr);
+    // ae-exposure-mode=1 是 libcamera 的 short 模式：同样亮度下优先短曝光、提高增益，
+    // 用来减少目标快速移动时的运动模糊；如果画面明显变暗，可去掉这两个属性。
     const std::string pipeline =
-        "libcamerasrc ! video/x-raw,width=640,height=480,framerate=30/1 ! "
+        "libcamerasrc ae-enable=true ae-exposure-mode=1 ! "
+        "video/x-raw,width=640,height=480,framerate=30/1 ! "
         "videoconvert ! video/x-raw,format=BGR ! "
         "appsink drop=true max-buffers=2 sync=false";
 
@@ -133,7 +138,7 @@ int main(int argc, char** argv)
     cv::Mat top;
     cv::Mat bin_img;
 
-    if (!videoMode)
+    if (!videoMode && !headless)
     {
         cv::namedWindow("result", cv::WINDOW_NORMAL);
         cv::resizeWindow("result", 640, 480);
@@ -163,17 +168,22 @@ int main(int argc, char** argv)
     }
 
     TargetTracker tracker;
-    int frameid = 0;
     int videoFrames = 0;
     int detectedFrames = 0;
+    int cameraFpsFrames = 0;
+    int64 cameraFpsStart = 0;
+    double cameraFps = 0.0;
+    double processMs = 0.0;
     while (true)
     {
+        const int64 tLoopStart = cv::getTickCount();
         cap.read(img);
         if (img.empty())
         {
             std::cout << "图片获取失败！" << std::endl;
             break;
         }
+        const int64 tAfterRead = cv::getTickCount();
 
         // 录制视频的分辨率/比例与 Pi 相机不同，统一缩放到 640x480 后再识别。
         if (videoMode && img.size() != videoSize)
@@ -329,6 +339,8 @@ int main(int argc, char** argv)
             link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
         }
 
+        const int64 tProcessed = cv::getTickCount();
+
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
         if (videoMode)
         {
@@ -337,22 +349,41 @@ int main(int argc, char** argv)
         }
         else
         {
-            cv::imshow("result", result);
-
-            if (++frameid % 30 == 0)
+            processMs = (tProcessed - tAfterRead) * 1000.0 / cv::getTickFrequency();
+            ++cameraFpsFrames;
+            if (cameraFpsStart == 0)
             {
-                cv::imwrite("/home/gimbal/result.jpg", result);
+                cameraFpsStart = tLoopStart;
+            }
+            const double elapsed = (tLoopStart - cameraFpsStart) / cv::getTickFrequency();
+            if (elapsed >= 1.0)
+            {
+                cameraFps = cameraFpsFrames / elapsed;
+                cameraFpsFrames = 0;
+                cameraFpsStart = tLoopStart;
+                std::cout << cv::format("FPS %.1f | process %.1f ms", cameraFps, processMs)
+                          << std::endl;
             }
 
-            int key = cv::waitKey(1);
-            if (key == 27) // ESC 退出
-                break;
-            if (key == 'c')
+            if (!headless)
             {
-                g_detect_color = (g_detect_color == kBlue) ? kRed : kBlue;
+                cv::putText(result,
+                            cv::format("FPS %.1f | proc %.1f ms", cameraFps, processMs),
+                            cv::Point(10, result.rows - 15),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.55,
+                            cv::Scalar(0, 255, 255), 2);
+                cv::imshow("result", result);
+
+                int key = cv::waitKey(1);
+                if (key == 27) // ESC 退出
+                    break;
+                if (key == 'c')
+                {
+                    g_detect_color = (g_detect_color == kBlue) ? kRed : kBlue;
+                }
+                if (key == ' ')
+                    cv::waitKey(0); // 空格：暂停 按任意键继续
             }
-            if (key == ' ')
-                cv::waitKey(0); // 空格：暂停 按任意键继续
         }
     }
 
@@ -365,7 +396,7 @@ int main(int argc, char** argv)
     }
 
     cap.release();
-    if (!videoMode)
+    if (!videoMode && !headless)
         cv::destroyAllWindows();
     return 0;
 }

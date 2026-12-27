@@ -3,7 +3,7 @@
 // 只读常量
 constexpr int kRed = 0;
 constexpr int kBlue = 1;
-constexpr float kMinLightArea = 20.f;
+constexpr float kMinLightArea = 8.f;
 
 // 选定识别颜色
 extern int g_detect_color;
@@ -18,7 +18,8 @@ extern float g_light_min_fill;         // 灯条最小填充率，排除点状/�
 
 // 颜色参数
 extern int g_color_min_brightness; // R 或 B 的均值下限
-extern int g_color_max_diff;       //|R -B| 下限，排除中性色
+extern int g_color_max_diff;       // 红色 R-B 差值下限，排除红色门框反光
+extern int g_color_max_diff_blue;  // 蓝色 B-R 差值下限；蓝灯条通常比红灯条低饱和
 
 // 装甲板参数
 extern int g_armor_min_light_ratio; // 两灯条长度比(短/长)下限，÷100
