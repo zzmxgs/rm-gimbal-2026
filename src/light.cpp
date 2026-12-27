@@ -40,6 +40,15 @@ bool islight(const Light &l)
         return false;
     }
 
+    if (l.length < static_cast<float>(g_light_min_length))
+    {
+        return false;
+    }
+    if (l.fill < g_light_min_fill)
+    {
+        return false;
+    }
+
     float ratio = l.width / l.length;
     if (ratio <= g_light_min_ratio / 100.f || ratio >= g_light_max_ratio / 100.f)
     {

@@ -57,9 +57,9 @@ int main(int argc, char** argv)
     // 默认走灰度直接阈值；离线可传阈值，或 tophat:阈值 来测试 Top-Hat。
     int directThreshold = g_gray_threshold;
     int topHatThreshold = g_bin_thres;
-    int colorTopHatThreshold = 35;
+    int colorTopHatThreshold = g_color_tophat_threshold;
     bool useTophat = g_use_tophat;
-    bool useColorTophat = false;
+    bool useColorTophat = g_use_color_tophat;
     if (videoMode && argc >= 4)
     {
         const std::string mode = argv[3];
@@ -74,6 +74,7 @@ int main(int argc, char** argv)
                 return -1;
             }
             useTophat = true;
+            useColorTophat = false;
         }
         else if (mode.rfind(colorTopHatPrefix, 0) == 0)
         {
@@ -84,6 +85,7 @@ int main(int argc, char** argv)
                 return -1;
             }
             useColorTophat = true;
+            useTophat = false;
         }
         else
         {
@@ -94,6 +96,7 @@ int main(int argc, char** argv)
                 return -1;
             }
             useTophat = false;
+            useColorTophat = false;
         }
     }
 
@@ -233,6 +236,8 @@ int main(int argc, char** argv)
             if (c.size() < 5)
                 continue;
             Light l = makelight(cv::minAreaRect(c));
+            const float rectArea = l.rect.size.width * l.rect.size.height;
+            l.fill = rectArea > 0.f ? static_cast<float>(cv::contourArea(c) / rectArea) : 0.f;
             if (!islight(l))
                 continue;
             l.color = detectcolor(frame, c, l.rect);
