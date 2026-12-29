@@ -59,3 +59,11 @@ add_executable(test_gimbal_error_mapper
 )
 target_link_libraries(test_gimbal_error_mapper PRIVATE ${OpenCV_LIBS})
 
+# 目标关联与 yaw/pitch/roll 角度跟踪测试
+add_executable(test_target_tracker
+    tools/test_target_tracker.cpp
+    src/target_tracker.cpp
+    src/tracker1d.cpp
+)
+target_link_libraries(test_target_tracker PRIVATE ${OpenCV_LIBS})
+
