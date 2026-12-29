@@ -168,6 +168,7 @@ int main(int argc, char** argv)
     }
 
     TargetTracker tracker;
+    SmallArmorPoseSelector poseSelector;
     int videoFrames = 0;
     int detectedFrames = 0;
     int cameraFpsFrames = 0;
@@ -290,38 +291,49 @@ int main(int argc, char** argv)
         {
             cv::line(result, a.left.top, a.right.bottom, cv::Scalar(0, 255, 0), 3);
             cv::line(result, a.left.bottom, a.right.top, cv::Scalar(0, 255, 0), 3);
-        }
 
-        for (auto &a : armors)
-        {
-            cv::line(result, a.left.top, a.right.bottom, cv::Scalar(0, 255, 0), 3);
-            cv::line(result, a.left.bottom, a.right.top, cv::Scalar(0, 255, 0), 3);
+            // 当前考核只使用小装甲板 135 mm 模型。这里保存 IPPE 的两组候选，
+            // 选定跟踪目标后再结合上一帧姿态做时序裁决。
+            const std::array<cv::Point2d, 4> observedPoints = {
+                cv::Point2d(a.left.bottom),
+                cv::Point2d(a.left.top),
+                cv::Point2d(a.right.top),
+                cv::Point2d(a.right.bottom)};
+            a.pnp = solveSmallArmorPnP(observedPoints, K, D);
 
-            cv::Vec3d tv = a.tvec;
-            double yaw = 0;
-            if (solveArmorPnP(a, K, D, tv, yaw))
+            SmallArmorPoseSolution heuristicSolution;
+            if (a.pnp.preferredIndex >= 0)
             {
-                a.pnp_ok = true;
+                applySmallArmorPoseSolution(a, a.pnp.preferredIndex);
+                heuristicSolution =
+                    a.pnp.solutions[static_cast<std::size_t>(a.pnp.preferredIndex)];
 
-                // 目标方向误差角：yaw 右正；协议 pitch 抬头正，所以对图像 y 取反。
-                a.yaw_err = static_cast<float>(std::atan2(tv[0], tv[2]) * 180.0 / CV_PI);
-                a.pitch_err = static_cast<float>(-std::atan2(tv[1], tv[2]) * 180.0 / CV_PI);
-                a.roll_err = 0.f;
-
-                tv[2] -= static_cast<double>(g_camera_front_len) / 100;
-                a.distance = static_cast<float>(cv::norm(tv)); // 厘米转米
-                a.yaw = static_cast<float>(yaw);
-
-                const bool reliable = std::abs(yaw) < 60.0;
-                const cv::Scalar txt_color = reliable ? cv::Scalar(0, 255, 0) : cv::Scalar(128, 128, 128);
+                const bool normalReliable = std::abs(a.yaw) < 60.0;
+                const cv::Scalar txt_color =
+                    !normalReliable
+                        ? cv::Scalar(128, 128, 128)
+                        : (a.pnp.ambiguous ? cv::Scalar(0, 255, 255)
+                                           : cv::Scalar(0, 255, 0));
                 cv::putText(result,
-                            cv::format("%.2fm yaw%+.0f%s", a.distance, yaw, reliable ? "" : "?"),
+                            cv::format("%.2fm rms%.2f %s%s",
+                                       a.distance,
+                                       heuristicSolution.reprojectionRmsePx,
+                                       a.pnp.ambiguous ? "AMB " : "",
+                                       normalReliable ? "" : "?"),
                             cv::Point2f(a.center.x - 45, a.center.y - 28),
                             cv::FONT_HERSHEY_SIMPLEX, 0.55, txt_color, 2);
-                cv::putText(result, cv::format("x%+.2f y%+.2f", tv[0], tv[1]),
+                cv::putText(result,
+                            cv::format("Y%+.1f P%+.1f R%+.1f",
+                                       heuristicSolution.yawErrDeg,
+                                       heuristicSolution.pitchErrDeg,
+                                       heuristicSolution.rollErrDeg),
+                            cv::Point2f(a.center.x - 45, a.center.y + 20),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.45, txt_color, 1);
+                cv::putText(result,
+                            cv::format("x%+.2f y%+.2f z%+.2f",
+                                       a.tvec[0], a.tvec[1], a.tvec[2]),
                             cv::Point2f(a.center.x - 45, a.center.y + 42),
                             cv::FONT_HERSHEY_SIMPLEX, 0.45, txt_color, 1);
-                a.tvec = tv;
             }
 
             cv::putText(result, a.large ? "Large" : "Small", a.left.top, cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 255, 255), 2);
@@ -336,6 +348,34 @@ int main(int argc, char** argv)
         else
         {
             target = tracker.update(armors, img.size());
+        }
+
+        if (!target.found)
+        {
+            poseSelector.markTargetMissing();
+        }
+        else if (target.armorIndex >= 0 &&
+                 target.armorIndex < static_cast<int>(armors.size()))
+        {
+            Armor& selectedArmor = armors[static_cast<std::size_t>(target.armorIndex)];
+            const int solutionIndex = poseSelector.select(selectedArmor.pnp);
+            if (solutionIndex >= 0 &&
+                applySmallArmorPoseSolution(selectedArmor, solutionIndex))
+            {
+                poseSelector.accept(selectedArmor.pnp, solutionIndex);
+                target.yaw = selectedArmor.yaw_err;
+                target.pitch = selectedArmor.pitch_err;
+                target.roll = 0.f;
+            }
+            else
+            {
+                target = AimTarget{};
+                poseSelector.markTargetMissing();
+            }
+        }
+
+        if (!videoMode)
+        {
             link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
         }
 

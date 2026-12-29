@@ -30,10 +30,12 @@ AimTarget TargetTracker::update(const std::vector<Armor>& armors, const cv::Size
     const float cy = frameSize.height * 0.5f;
 
     const Armor* target = nullptr;
+    int targetIndex = -1;
     double bestScore = 1e18;
 
-    for (const auto& a : armors)
+    for (std::size_t index = 0; index < armors.size(); ++index)
     {
+        const auto& a = armors[index];
         if (!a.pnp_ok || std::abs(a.yaw) > 60.0)
         {
             continue;
@@ -63,6 +65,7 @@ AimTarget TargetTracker::update(const std::vector<Armor>& armors, const cv::Size
         {
             bestScore = score;
             target = &a;
+            targetIndex = static_cast<int>(index);
         }
     }
 
@@ -91,9 +94,12 @@ AimTarget TargetTracker::update(const std::vector<Armor>& armors, const cv::Size
 
     AimTarget result;
     result.found = true;
+    result.armorIndex = targetIndex;
     result.yaw = target->yaw_err;
     result.pitch = target->pitch_err;
-    result.roll = target->roll_err;
+    // roll 已由小装甲板 PnP 计算并保存在 Armor::roll_err，但在实机确认
+    // “右翼下沉为正”以及电控三轴 PID 方向前，协议仍发送 0。
+    result.roll = 0.f;
     return result;
 }
 

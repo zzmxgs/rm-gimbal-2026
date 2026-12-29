@@ -1,6 +1,7 @@
 #pragma once
 #include <opencv2/opencv.hpp>
 #include "light.hpp"
+#include "small_armor_pnp.hpp"
 
 struct Armor
 {
@@ -15,6 +16,9 @@ struct Armor
     float yaw = 0.f;
     bool pnp_ok = false;
     cv::Vec3d tvec;
+    // 小装甲板 IPPE 的完整结果：最多两组解、各自 R/tvec/重投影误差/三轴误差。
+    // selectedIndex 由 SmallArmorPoseSelector 在选定跟踪目标后写入。
+    SmallArmorPnPResult pnp;
     // tv[0] = X 横向 向右为正
     // tv[1] = Y 纵向 向下为正（跟图像 y 一致）
     // tv[2] = Z 深度 沿光轴向前为正
@@ -33,4 +37,6 @@ bool matcharmor(const Light &a, const Light &b, Armor &armor);
 // 共用同一根灯条的候选只保留一个，避免一灯多配。
 void deduplicateArmors(std::vector<Armor> &armors);
 
-bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw);
+// 将 PnP 结果中的某一组解写入 Armor 的旧字段，供选目标、画图和后续通信读取。
+// 当前不会因此把非零 roll 送入电控；电控 roll 的启用由跟踪/通信层单独控制。
+bool applySmallArmorPoseSolution(Armor& armor, int solutionIndex);

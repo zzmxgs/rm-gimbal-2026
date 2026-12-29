@@ -15,6 +15,7 @@ add_executable(app
     src/params.cpp
     src/light.cpp
     src/armor.cpp
+    src/small_armor_pnp.cpp
     src/protocol.cpp
     src/serial_port.cpp
     src/color_receiver.cpp
@@ -32,4 +33,11 @@ target_link_libraries(calib PRIVATE ${OpenCV_LIBS})
 # 最小标定程序
 add_executable(calib_min tools/calib_min.cpp)
 target_link_libraries(calib_min PRIVATE ${OpenCV_LIBS})
+
+# 小装甲板 PnP、两组 IPPE 解和时序选择的无相机测试
+add_executable(test_small_armor_pnp
+    tools/test_small_armor_pnp.cpp
+    src/small_armor_pnp.cpp
+)
+target_link_libraries(test_small_armor_pnp PRIVATE ${OpenCV_LIBS})
 

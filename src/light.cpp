@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <opencv2/opencv.hpp>
+#include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -99,7 +100,18 @@ int detectcolor(const cv::Mat &bgr, const std::vector<cv::Point> &contour, const
 bool containlight(const Light &a, const Light &b, const std::vector<Light> &lights)
 {
     const std::vector<cv::Point2f> pts{a.top, a.bottom, b.top, b.bottom};
-    const cv::Rect2f box = cv::boundingRect(pts);
+    float minX = pts.front().x;
+    float maxX = pts.front().x;
+    float minY = pts.front().y;
+    float maxY = pts.front().y;
+    for (const auto &point : pts)
+    {
+        minX = std::min(minX, point.x);
+        maxX = std::max(maxX, point.x);
+        minY = std::min(minY, point.y);
+        maxY = std::max(maxY, point.y);
+    }
+    const cv::Rect2f box(minX, minY, maxX - minX, maxY - minY);
 
     for (const auto &i : lights)
     {

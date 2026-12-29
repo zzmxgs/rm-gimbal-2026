@@ -187,28 +187,27 @@ void deduplicateArmors(std::vector<Armor> &armors)
     armors.swap(kept);
 }
 
-bool solveArmorPnP(const Armor &a, const cv::Mat &K, const cv::Mat &D, cv::Vec3d &tvec, double &yaw)
+bool applySmallArmorPoseSolution(Armor& armor, int solutionIndex)
 {
-    const double w = (a.large ? 225.0 : 135.0) / 1000.0;
-    const double h = 55.0 / 1000.0;
-
-    std::vector<cv::Point3d> obj = {
-        {0, w / 2, -h / 2},
-        {0, w / 2, h / 2},
-        {0, -w / 2, h / 2},
-        {0, -w / 2, -h / 2}};
-
-    std::vector<cv::Point2d> img = {a.left.bottom, a.left.top, a.right.top, a.right.bottom};
-
-    cv::Mat rvec, t;
-    if (!cv::solvePnP(obj, img, K, D, rvec, t, false, cv::SOLVEPNP_IPPE))
+    armor.pnp.selectedIndex = solutionIndex;
+    const SmallArmorPoseSolution* solution = armor.pnp.activeSolution();
+    if (solution == nullptr || !solution->valid)
+    {
+        armor.pnp_ok = false;
         return false;
+    }
 
-    tvec = cv::Vec3d(t);
+    armor.pnp_ok = true;
+    armor.tvec = solution->tvec;
+    armor.yaw = static_cast<float>(solution->armorNormalYawDeg);
 
-    cv::Mat R;
-    cv::Rodrigues(rvec, R);
-    cv::Mat nx = R.col(0);
-    yaw = std::atan2(nx.at<double>(0), nx.at<double>(2)) * 180.0 / CV_PI;
+    // 三轴相对欧拉误差；pitch 已按 yaw -> pitch -> roll 的顺序消除 yaw 耦合。
+    armor.yaw_err = static_cast<float>(solution->yawErrDeg);
+    armor.pitch_err = static_cast<float>(solution->pitchErrDeg);
+    armor.roll_err = static_cast<float>(solution->rollErrDeg);
+
+    cv::Vec3d correctedTvec = armor.tvec;
+    correctedTvec[2] -= static_cast<double>(g_camera_front_len) / 100.0;
+    armor.distance = static_cast<float>(cv::norm(correctedTvec));
     return true;
 }

@@ -9,8 +9,9 @@ AimTarget selectAimTarget(const std::vector<Armor>& armors, const cv::Size& fram
     const float cx = frameSize.width * 0.5f;
     const float cy = frameSize.height * 0.5f;
 
-    for (const auto& a : armors)
+    for (std::size_t index = 0; index < armors.size(); ++index)
     {
+        const auto& a = armors[index];
         if (!a.pnp_ok)
         {
             continue;
@@ -24,6 +25,7 @@ AimTarget selectAimTarget(const std::vector<Armor>& armors, const cv::Size& fram
         {
             bestDist = dist;
             best.found = true;
+            best.armorIndex = static_cast<int>(index);
             best.yaw = a.yaw_err;
             best.pitch = a.pitch_err;
             best.roll = a.roll_err;
