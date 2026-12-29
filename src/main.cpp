@@ -181,7 +181,10 @@ int main(int argc, char** argv)
         cap.read(img);
         if (img.empty())
         {
-            std::cout << "图片获取失败！" << std::endl;
+            if (videoMode)
+                std::cout << "视频读取完毕" << std::endl;
+            else
+                std::cout << "图片获取失败！" << std::endl;
             break;
         }
         const int64 tAfterRead = cv::getTickCount();

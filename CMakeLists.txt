@@ -41,3 +41,7 @@ add_executable(test_small_armor_pnp
 )
 target_link_libraries(test_small_armor_pnp PRIVATE ${OpenCV_LIBS})
 
+# MJPEG 原始录像转为普通 AVI，方便在电脑上查看
+add_executable(mjpeg_to_avi tools/mjpeg_to_avi.cpp)
+target_link_libraries(mjpeg_to_avi PRIVATE ${OpenCV_LIBS})
+
