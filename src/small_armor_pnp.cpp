@@ -58,61 +58,9 @@ cv::Matx33d toRotationMatrix(const cv::Mat& rvec)
     return result;
 }
 
-cv::Matx33d rotationY(double angle)
-{
-    const double c = std::cos(angle);
-    const double s = std::sin(angle);
-    return {c, 0.0, s,
-            0.0, 1.0, 0.0,
-            -s, 0.0, c};
-}
-
-cv::Matx33d rotationX(double angle)
-{
-    const double c = std::cos(angle);
-    const double s = std::sin(angle);
-    return {1.0, 0.0, 0.0,
-            0.0, c, -s,
-            0.0, s, c};
-}
-
 bool allFinite(const cv::Vec3d& value)
 {
     return std::isfinite(value[0]) && std::isfinite(value[1]) && std::isfinite(value[2]);
-}
-
-void computeEulerErrors(SmallArmorPoseSolution& solution)
-{
-    const cv::Vec3d& t = solution.tvec;
-
-    // 先绕相机 y 轴 yaw，再绕新的 x 轴 pitch。该定义在目标偏离光轴时
-    // 不会把横向距离再次混进 pitch。
-    const double yawRad = std::atan2(t[0], t[2]);
-    const double horizontalDistance = std::hypot(t[0], t[2]);
-    const double pitchRad = std::atan2(-t[1], horizontalDistance);
-
-    // 装甲板物点 +z 沿灯条向上，因此 R.col(2) 是画面中装甲板的上方向。
-    cv::Vec3d armorUp(solution.R_camera_from_armor(0, 2),
-                      solution.R_camera_from_armor(1, 2),
-                      solution.R_camera_from_armor(2, 2));
-    const double upNorm = cv::norm(armorUp);
-    if (upNorm > 1e-9)
-        armorUp /= upNorm;
-
-    // 将目标上方向变换到已经完成 yaw、pitch 的相机坐标系。
-    const cv::Vec3d upAfterYaw = rotationY(-yawRad) * armorUp;
-    const cv::Vec3d upAfterPitch = rotationX(-pitchRad) * upAfterYaw;
-
-    // 相机正 roll（右翼下沉）时，画面中的上方向向左倾；因此这里得到的是
-    // 抵消当前画面倾斜所需的正 roll 控制误差。
-    const double rollRad = std::atan2(upAfterPitch[0], -upAfterPitch[1]);
-
-    solution.yawErrDeg = radiansToDegrees(yawRad);
-    solution.pitchErrDeg = radiansToDegrees(pitchRad);
-    solution.rollErrDeg = radiansToDegrees(rollRad);
-    solution.armorNormalYawDeg = radiansToDegrees(
-        std::atan2(solution.R_camera_from_armor(0, 0),
-                   solution.R_camera_from_armor(2, 0)));
 }
 
 void computeReprojectionError(
@@ -220,7 +168,9 @@ SmallArmorPnPResult solveSmallArmorPnP(
                                  cameraMatrix,
                                  distortionCoefficients,
                                  solution);
-        computeEulerErrors(solution);
+        solution.armorNormalYawDeg = radiansToDegrees(
+            std::atan2(solution.R_camera_from_armor(0, 0),
+                       solution.R_camera_from_armor(2, 0)));
         solution.valid = true;
         validSolutions.push_back(solution);
     }

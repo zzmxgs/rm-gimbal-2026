@@ -2,6 +2,7 @@
 #include <opencv2/opencv.hpp>
 #include "light.hpp"
 #include "small_armor_pnp.hpp"
+#include "gimbal_error_mapper.hpp"
 
 struct Armor
 {
@@ -19,6 +20,8 @@ struct Armor
     // 小装甲板 IPPE 的完整结果：最多两组解、各自 R/tvec/重投影误差/三轴误差。
     // selectedIndex 由 SmallArmorPoseSelector 在选定跟踪目标后写入。
     SmallArmorPnPResult pnp;
+    // 由独立映射模块生成的协议 v1.0 相对控制误差及 roll 交叉检查。
+    GimbalErrorObservation gimbal_error;
     // tv[0] = X 横向 向右为正
     // tv[1] = Y 纵向 向下为正（跟图像 y 一致）
     // tv[2] = Z 深度 沿光轴向前为正

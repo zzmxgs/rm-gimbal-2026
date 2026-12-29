@@ -197,14 +197,21 @@ bool applySmallArmorPoseSolution(Armor& armor, int solutionIndex)
         return false;
     }
 
-    armor.pnp_ok = true;
     armor.tvec = solution->tvec;
     armor.yaw = static_cast<float>(solution->armorNormalYawDeg);
 
-    // 三轴相对欧拉误差；pitch 已按 yaw -> pitch -> roll 的顺序消除 yaw 耦合。
-    armor.yaw_err = static_cast<float>(solution->yawErrDeg);
-    armor.pitch_err = static_cast<float>(solution->pitchErrDeg);
-    armor.roll_err = static_cast<float>(solution->rollErrDeg);
+    armor.gimbal_error = mapSmallArmorPoseToGimbalError(
+        *solution, armor.left.center, armor.right.center);
+    if (!armor.gimbal_error.valid)
+    {
+        armor.pnp_ok = false;
+        return false;
+    }
+
+    armor.pnp_ok = true;
+    armor.yaw_err = static_cast<float>(armor.gimbal_error.yawDeg);
+    armor.pitch_err = static_cast<float>(armor.gimbal_error.pitchDeg);
+    armor.roll_err = static_cast<float>(armor.gimbal_error.rollDeg);
 
     cv::Vec3d correctedTvec = armor.tvec;
     correctedTvec[2] -= static_cast<double>(g_camera_front_len) / 100.0;

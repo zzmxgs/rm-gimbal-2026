@@ -21,14 +21,8 @@ struct SmallArmorPoseSolution
     double reprojectionRmsePx = 1e9;
     double reprojectionMaxPx = 1e9;
 
-    // 装甲板法线朝向。仅用于分析 PnP 解，不是云台 yaw 控制误差。
+    // 装甲板法线朝向。仅用于分析 PnP 解，不是协议 yaw 控制误差。
     double armorNormalYawDeg = 0.0;
-
-    // 三轴相对控制误差，采用 yaw -> pitch -> roll 的顺序：
-    // yaw：右转为正；pitch：抬头为正；roll：右翼下沉为正。
-    double yawErrDeg = 0.0;
-    double pitchErrDeg = 0.0;
-    double rollErrDeg = 0.0;
 };
 
 struct SmallArmorPnPResult
@@ -58,7 +52,7 @@ struct SmallArmorPnPResult
 };
 
 // 使用小装甲板固定模型（灯条中心距 135 mm、灯条中心上下间距 55 mm）
-// 调用 GENERIC IPPE，保留最多两组正深度解，并分别计算重投影误差和相对欧拉误差。
+// 调用 GENERIC IPPE，保留最多两组正深度解，并分别计算重投影误差。
 SmallArmorPnPResult solveSmallArmorPnP(
     const std::array<cv::Point2d, 4>& observedPoints,
     const cv::Mat& cameraMatrix,

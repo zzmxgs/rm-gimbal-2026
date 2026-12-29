@@ -64,10 +64,6 @@ int main()
     ok &= check(solution != nullptr, "preferred IPPE solution is unavailable");
     if (solution != nullptr)
     {
-        const double knownYaw = std::atan2(knownT[0], knownT[2]) * 180.0 / CV_PI;
-        const double knownPitch =
-            std::atan2(-knownT[1], std::hypot(knownT[0], knownT[2])) * 180.0 / CV_PI;
-
         ok &= check(nearlyEqual(solution->tvec[0], knownT[0], 1e-4),
                     "recovered tvec.x differs from ground truth");
         ok &= check(nearlyEqual(solution->tvec[1], knownT[1], 1e-4),
@@ -76,35 +72,9 @@ int main()
                     "recovered tvec.z differs from ground truth");
         ok &= check(solution->reprojectionRmsePx < 1e-3,
                     "reprojection RMSE is too large for an exact projection");
-        ok &= check(nearlyEqual(solution->yawErrDeg, knownYaw, 1e-3),
-                    "yaw error does not point at the target");
-        ok &= check(nearlyEqual(solution->pitchErrDeg, knownPitch, 1e-3),
-                    "pitch error does not point at the target");
-        ok &= check(nearlyEqual(solution->rollErrDeg, expectedRollDeg, 0.05),
-                    "roll error has the wrong magnitude or sign");
-        if (!nearlyEqual(solution->rollErrDeg, expectedRollDeg, 0.05))
-        {
-            std::cerr << "  selected roll=" << solution->rollErrDeg
-                      << " normalYaw=" << solution->armorNormalYawDeg
-                      << " upColumn=(" << solution->R_camera_from_armor(0, 2)
-                      << ", " << solution->R_camera_from_armor(1, 2)
-                      << ", " << solution->R_camera_from_armor(2, 2) << ")\n";
-            for (int i = 0; i < result.solutionCount; ++i)
-            {
-                const auto& candidate = result.solutions[static_cast<std::size_t>(i)];
-                std::cerr << "  candidate[" << i << "] rmse="
-                          << candidate.reprojectionRmsePx
-                          << " roll=" << candidate.rollErrDeg
-                          << " normalYaw=" << candidate.armorNormalYawDeg
-                          << " upColumn=(" << candidate.R_camera_from_armor(0, 2)
-                          << ", " << candidate.R_camera_from_armor(1, 2)
-                          << ", " << candidate.R_camera_from_armor(2, 2) << ")\n";
-            }
-        }
     }
 
-    // 板面正对相机但目标偏离光轴：yaw/pitch 应指向目标，完成 yaw、pitch
-    // 补偿后 roll 应仍为零，不能被横向位置错误地混入。
+    // 板面正对相机但目标偏离光轴：PnP 仍应恢复正确的相机系平移。
     cv::Rodrigues(cv::Mat(uprightR), rvec);
     const cv::Vec3d obliqueT = {0.30, -0.10, 1.50};
     cv::projectPoints(objectPoints, rvec, obliqueT, cameraMatrix, distortion, projected);
@@ -116,15 +86,12 @@ int main()
     ok &= check(obliqueSolution != nullptr, "oblique IPPE solution is unavailable");
     if (obliqueSolution != nullptr)
     {
-        const double expectedYaw = std::atan2(obliqueT[0], obliqueT[2]) * 180.0 / CV_PI;
-        const double expectedPitch =
-            std::atan2(-obliqueT[1], std::hypot(obliqueT[0], obliqueT[2])) * 180.0 / CV_PI;
-        ok &= check(nearlyEqual(obliqueSolution->yawErrDeg, expectedYaw, 1e-3),
-                    "oblique yaw error is incorrect");
-        ok &= check(nearlyEqual(obliqueSolution->pitchErrDeg, expectedPitch, 1e-3),
-                    "oblique pitch error is incorrect");
-        ok &= check(nearlyEqual(obliqueSolution->rollErrDeg, 0.0, 0.05),
-                    "oblique target incorrectly produces roll error");
+        ok &= check(nearlyEqual(obliqueSolution->tvec[0], obliqueT[0], 1e-4),
+                    "oblique tvec.x is incorrect");
+        ok &= check(nearlyEqual(obliqueSolution->tvec[1], obliqueT[1], 1e-4),
+                    "oblique tvec.y is incorrect");
+        ok &= check(nearlyEqual(obliqueSolution->tvec[2], obliqueT[2], 1e-4),
+                    "oblique tvec.z is incorrect");
     }
 
     // 直接构造两组近等误差的候选，确认选择器在误差接近时跟随上一帧，

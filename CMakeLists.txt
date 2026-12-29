@@ -16,6 +16,7 @@ add_executable(app
     src/light.cpp
     src/armor.cpp
     src/small_armor_pnp.cpp
+    src/gimbal_error_mapper.cpp
     src/protocol.cpp
     src/serial_port.cpp
     src/color_receiver.cpp
@@ -50,4 +51,11 @@ add_executable(test_protocol_v1
     tools/test_protocol_v1.cpp
     src/protocol.cpp
 )
+
+# 协议 v1.0 云台误差映射与 roll 交叉检查
+add_executable(test_gimbal_error_mapper
+    tools/test_gimbal_error_mapper.cpp
+    src/gimbal_error_mapper.cpp
+)
+target_link_libraries(test_gimbal_error_mapper PRIVATE ${OpenCV_LIBS})
 

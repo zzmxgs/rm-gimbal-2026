@@ -327,9 +327,9 @@ int main(int argc, char** argv)
                             cv::FONT_HERSHEY_SIMPLEX, 0.55, txt_color, 2);
                 cv::putText(result,
                             cv::format("Y%+.1f P%+.1f R%+.1f",
-                                       heuristicSolution.yawErrDeg,
-                                       heuristicSolution.pitchErrDeg,
-                                       heuristicSolution.rollErrDeg),
+                                       a.gimbal_error.yawDeg,
+                                       a.gimbal_error.pitchDeg,
+                                       a.gimbal_error.rollDeg),
                             cv::Point2f(a.center.x - 45, a.center.y + 20),
                             cv::FONT_HERSHEY_SIMPLEX, 0.45, txt_color, 1);
                 cv::putText(result,
