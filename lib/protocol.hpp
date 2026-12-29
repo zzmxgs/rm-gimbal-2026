@@ -15,6 +15,7 @@ constexpr std::size_t kEulerFrameSize = 12;
 
 std::uint16_t crc16CcittFalse(const std::uint8_t* data, std::size_t length);
 void putInt16Be(std::uint8_t* p, std::int16_t value);
+std::int16_t quantizeAngleCentiDegrees(double angleDeg, int limit);
 
 std::vector<std::uint8_t> buildEulerFrame(std::uint8_t targetOk,
                                           std::int16_t yaw,

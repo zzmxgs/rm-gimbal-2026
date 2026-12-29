@@ -1,5 +1,8 @@
 #include "protocol.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 std::uint16_t crc16CcittFalse(const std::uint8_t* data, std::size_t length) {
     std::uint16_t crc = 0xFFFFu;
     for (std::size_t i = 0; i < length; ++i) {
@@ -19,6 +22,15 @@ void putInt16Be(std::uint8_t* p, std::int16_t value) {
     const std::uint16_t u = static_cast<std::uint16_t>(value);
     p[0] = static_cast<std::uint8_t>((u >> 8) & 0xFFu);
     p[1] = static_cast<std::uint8_t>(u & 0xFFu);
+}
+
+std::int16_t quantizeAngleCentiDegrees(double angleDeg, int limit) {
+    if (!std::isfinite(angleDeg) || limit <= 0)
+        return 0;
+
+    long value = std::lround(angleDeg * 100.0);
+    value = std::clamp<long>(value, -static_cast<long>(limit), static_cast<long>(limit));
+    return static_cast<std::int16_t>(value);
 }
 
 std::vector<std::uint8_t> buildEulerFrame(std::uint8_t targetOk,

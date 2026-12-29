@@ -110,7 +110,5 @@ long long AimLink::nowMs()
 
 std::int16_t AimLink::scaleClamp(float angleDeg, int limit)
 {
-    long value = std::lround(static_cast<double>(angleDeg) * 100.0);
-    value = std::clamp<long>(value, -static_cast<long>(limit), static_cast<long>(limit));
-    return static_cast<std::int16_t>(value);
+    return quantizeAngleCentiDegrees(static_cast<double>(angleDeg), limit);
 }
