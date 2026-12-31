@@ -82,3 +82,10 @@ add_executable(test_angle_kalman_filter
     src/angle_kalman_filter.cpp
 )
 
+# 同一份 PnP CSV 上离线比较旧版三个一维滤波与六状态角度滤波
+add_executable(angle_tracker_ab
+    tools/angle_tracker_ab.cpp
+    src/angle_kalman_filter.cpp
+    src/tracker1d.cpp
+)
+
