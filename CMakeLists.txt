@@ -76,3 +76,9 @@ add_executable(test_yaw_opt
 )
 target_link_libraries(test_yaw_opt PRIVATE ${OpenCV_LIBS})
 
+# 六状态三轴角度线性卡尔曼：预测、更新、圆形新息和 NIS 门限
+add_executable(test_angle_kalman_filter
+    tools/test_angle_kalman_filter.cpp
+    src/angle_kalman_filter.cpp
+)
+
