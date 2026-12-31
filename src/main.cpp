@@ -24,10 +24,11 @@ int main(int argc, char** argv)
     const bool videoMode = (argc >= 2);
     // 设置 GIMBAL_HEADLESS=1 时不弹窗，只跑采集/识别/串口，便于测控制帧率。
     const bool headless = (std::getenv("GIMBAL_HEADLESS") != nullptr);
-    // 法向 yaw 优化只做 A/B/质量记录；GIMBAL_YAW_OPT=0 可关闭计算。
+    // 固定 pitch/roll 的法向 yaw 优化只适用于特定比赛安装姿态，
+    // 因此默认关闭；仅 GIMBAL_YAW_OPT=1 时作为实验模块运行。
     const char* yawOptEnv = std::getenv("GIMBAL_YAW_OPT");
     const bool yawOptEnabled =
-        !(yawOptEnv != nullptr && std::string(yawOptEnv) == "0");
+        (yawOptEnv != nullptr && std::string(yawOptEnv) == "1");
 
     // 可选逐帧 CSV，用来比较优化开/关时的控制量与处理耗时。
     std::ofstream yawOptLog;

@@ -32,7 +32,9 @@ tools/test_yaw_opt.cpp
 - 结果写入独立 `Armor::yaw_opt`。
 - 不覆盖 `Armor::pnp`、`Armor::yaw`、`tvec`、`R_camera_from_armor`、`yaw_err/pitch_err/roll_err`。
 - 不赋写 `target.yaw/pitch/roll`，不进入 `AimLink` 或协议打包。
-- 默认开启质量记录；`GIMBAL_YAW_OPT=0` 可关闭计算。
+- 默认关闭计算；只有显式设置 `GIMBAL_YAW_OPT=1` 才运行。
+- 该固定 pitch/roll 先验只对应比赛装甲板安装姿态；面对任意正对/倾斜的考核目标时，
+  不把它的结果用于控制或作为通用姿态质量结论。
 - `GIMBAL_YAW_OPT_LOG=<path>` 输出逐帧 CSV，包含原始控制角、发送角、协议量化值和耗时。
 
 ## 2. 合成自检
