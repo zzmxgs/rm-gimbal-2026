@@ -223,17 +223,6 @@ AngleKalmanUpdate AngleKalmanFilter::update(
         return result;
     }
 
-    Matrix3 innovationCovariance{};
-    for (int row = 0; row < 3; ++row)
-    {
-        for (int col = 0; col < 3; ++col)
-            innovationCovariance[row * 3 + col] = covariance_[idx(row, col)];
-        innovationCovariance[row * 3 + row] +=
-            std::max(1e-9,
-                     options_.measurementVariance[static_cast<std::size_t>(row)] *
-                         sanitizeScale(noiseScale[static_cast<std::size_t>(row)]));
-    }
-
     std::array<double, 3> innovation = {
         measurementDeg[0] - state_[0],
         measurementDeg[1] - state_[1],
@@ -241,28 +230,94 @@ AngleKalmanUpdate AngleKalmanFilter::update(
     innovation[0] = wrapAngleDegrees(innovation[0]);
     innovation[2] = wrapAngleDegrees(innovation[2]);
 
-    Matrix3 inverseInnovationCovariance{};
-    if (!invert3x3(innovationCovariance, inverseInnovationCovariance))
+    std::array<double, 3> measurementVariances{};
+    for (int axis = 0; axis < 3; ++axis)
     {
-        result.rejected = true;
-        return result;
+        measurementVariances[static_cast<std::size_t>(axis)] =
+            std::max(1e-9,
+                     options_.measurementVariance[static_cast<std::size_t>(axis)] *
+                         sanitizeScale(noiseScale[static_cast<std::size_t>(axis)]));
     }
+    result.noiseScaleUsed = noiseScale;
 
-    double nis = 0.0;
-    for (int row = 0; row < 3; ++row)
+    const auto buildInverseInnovationCovariance =
+        [&](double inflation, Matrix3& inverse, double& nis) -> bool
     {
-        for (int col = 0; col < 3; ++col)
-            nis += innovation[row] * inverseInnovationCovariance[row * 3 + col] *
-                   innovation[col];
-    }
-    lastNis_ = nis;
-    result.nis = nis;
-    if (!std::isfinite(nis) ||
-        (options_.nisGateEnabled && nis > options_.nisThreshold))
+        Matrix3 innovationCovariance{};
+        for (int row = 0; row < 3; ++row)
+        {
+            for (int col = 0; col < 3; ++col)
+                innovationCovariance[row * 3 + col] = covariance_[idx(row, col)];
+            innovationCovariance[row * 3 + row] +=
+                measurementVariances[static_cast<std::size_t>(row)] * inflation;
+        }
+        if (!invert3x3(innovationCovariance, inverse))
+            return false;
+        nis = 0.0;
+        for (int row = 0; row < 3; ++row)
+        {
+            for (int col = 0; col < 3; ++col)
+                nis += innovation[row] * inverse[row * 3 + col] * innovation[col];
+        }
+        return std::isfinite(nis);
+    };
+
+    Matrix3 inverseInnovationCovariance{};
+    double nis = 0.0;
+    double inflation = 1.0;
+    if (!buildInverseInnovationCovariance(inflation, inverseInnovationCovariance, nis))
     {
         result.rejected = true;
         return result;
     }
+    const double originalNis = nis;
+    if (options_.nisGateEnabled && nis > options_.nisThreshold)
+    {
+        if (!options_.inflateMeasurementOnNis)
+        {
+            lastNis_ = nis;
+            result.nis = nis;
+            result.rejected = true;
+            return result;
+        }
+
+        double low = 1.0;
+        double high = std::max(1.0, options_.maximumNisInflation);
+        Matrix3 highInverse{};
+        double highNis = 0.0;
+        if (!buildInverseInnovationCovariance(high, highInverse, highNis) ||
+            highNis > options_.nisThreshold)
+        {
+            lastNis_ = nis;
+            result.nis = nis;
+            result.rejected = true;
+            return result;
+        }
+        for (int iteration = 0; iteration < 24; ++iteration)
+        {
+            const double middle = 0.5 * (low + high);
+            Matrix3 middleInverse{};
+            double middleNis = 0.0;
+            if (buildInverseInnovationCovariance(middle, middleInverse, middleNis) &&
+                middleNis <= options_.nisThreshold)
+            {
+                high = middle;
+                highInverse = middleInverse;
+                highNis = middleNis;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+        inflation = high;
+        inverseInnovationCovariance = highInverse;
+        nis = highNis;
+        for (double& scale : result.noiseScaleUsed)
+            scale *= inflation;
+    }
+    lastNis_ = originalNis;
+    result.nis = originalNis;
 
     // K = P H^T S^-1；H 只选出前三个角度状态。
     double gain[kN][3]{};
@@ -303,9 +358,7 @@ AngleKalmanUpdate AngleKalmanFilter::update(
             for (int k = 0; k < 3; ++k)
             {
                 const double measurementVariance =
-                    std::max(1e-9,
-                             options_.measurementVariance[static_cast<std::size_t>(k)] *
-                                 sanitizeScale(noiseScale[static_cast<std::size_t>(k)]));
+                    measurementVariances[static_cast<std::size_t>(k)] * inflation;
                 posterior[idx(row, col)] +=
                     gain[row][k] * measurementVariance * gain[col][k];
             }

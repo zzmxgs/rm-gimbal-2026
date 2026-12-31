@@ -69,6 +69,25 @@ int main()
     ok &= check(std::abs(gated.anglesDeg()[0]) < 0.1,
                 "rejected outlier modified the angle state");
 
+    AngleKalmanOptions inflateOptions;
+    inflateOptions.inflateMeasurementOnNis = true;
+    AngleKalmanFilter inflated(inflateOptions);
+    inflated.update({0.0, 0.0, 0.0});
+    for (int i = 0; i < 180; ++i)
+    {
+        inflated.predict(dt);
+        inflated.update({0.0, 0.0, 0.0});
+    }
+    inflated.predict(dt);
+    const AngleKalmanUpdate inflatedOutlier = inflated.update({100.0, 0.0, 0.0});
+    ok &= check(inflatedOutlier.accepted && !inflatedOutlier.rejected,
+                "NIS inflation did not preserve outlier information");
+    ok &= check(inflatedOutlier.nis > 7.814727903 &&
+                    inflatedOutlier.noiseScaleUsed[0] > 1.0,
+                "NIS inflation did not record an enlarged measurement variance");
+    ok &= check(inflated.anglesDeg()[0] > 0.0 && inflated.anglesDeg()[0] < 100.0,
+                "inflated update did not down-weight the outlier");
+
     AngleKalmanFilter normalWeight;
     AngleKalmanFilter lowWeight;
     normalWeight.update({0.0, 0.0, 0.0});

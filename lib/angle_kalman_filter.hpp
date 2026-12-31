@@ -14,8 +14,11 @@ struct AngleKalmanOptions
     // 每轴测量噪声方差，单位 deg^2。
     std::array<double, 3> measurementVariance = {0.09, 0.09, 0.25};
     std::array<double, 3> initialAngleVariance = {1.0, 1.0, 1.0};
-    std::array<double, 3> initialRateVariance = {100.0, 100.0, 100.0};
+    std::array<double, 3> initialRateVariance = {1.0, 1.0, 1.0};
     bool nisGateEnabled = true;
+    // true：NIS 超限时逐级膨胀 R 后仍吸收测量；false：硬拒绝该测量。
+    bool inflateMeasurementOnNis = false;
+    double maximumNisInflation = 1e8;
     // 自由度 3 的卡方分布 95% 分位数。
     double nisThreshold = 7.814727903;
     double maximumDtSeconds = 0.2;
@@ -27,6 +30,7 @@ struct AngleKalmanUpdate
     bool accepted = false;
     bool rejected = false;
     double nis = 0.0;
+    std::array<double, 3> noiseScaleUsed = {1.0, 1.0, 1.0};
 };
 
 class AngleKalmanFilter
