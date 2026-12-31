@@ -4,9 +4,12 @@
 #include "aim_link.hpp"
 #include "aim_target.hpp"
 #include "target_tracker.hpp"
+#include "protocol.hpp"
 
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <opencv2/opencv.hpp>
@@ -21,6 +24,32 @@ int main(int argc, char** argv)
     const bool videoMode = (argc >= 2);
     // 设置 GIMBAL_HEADLESS=1 时不弹窗，只跑采集/识别/串口，便于测控制帧率。
     const bool headless = (std::getenv("GIMBAL_HEADLESS") != nullptr);
+    // 法向 yaw 优化只做 A/B/质量记录；GIMBAL_YAW_OPT=0 可关闭计算。
+    const char* yawOptEnv = std::getenv("GIMBAL_YAW_OPT");
+    const bool yawOptEnabled =
+        !(yawOptEnv != nullptr && std::string(yawOptEnv) == "0");
+
+    // 可选逐帧 CSV，用来比较优化开/关时的控制量与处理耗时。
+    std::ofstream yawOptLog;
+    const char* yawOptLogPath = std::getenv("GIMBAL_YAW_OPT_LOG");
+    if (yawOptLogPath != nullptr && yawOptLogPath[0] != '\0')
+    {
+        yawOptLog.open(yawOptLogPath);
+        if (!yawOptLog.is_open())
+        {
+            std::cerr << "无法创建 yaw 优化日志: " << yawOptLogPath << std::endl;
+            return -1;
+        }
+        yawOptLog << std::setprecision(9);
+        yawOptLog << "frame,found,armor_index,control_yaw_raw,"
+                     "control_pitch_raw,control_roll_raw,target_yaw_sent,"
+                     "target_pitch_sent,target_roll_sent,sent_yaw_raw,"
+                     "sent_pitch_raw,sent_roll_raw,yaw_opt_enabled,"
+                     "yaw_opt_ok,normal_yaw_pnp,normal_yaw_opt,yaw_coarse,"
+                     "err_pnp_px,err_opt_px,cost_pnp_px2,cost_opt_px2,"
+                     "gn_iterations,ambiguous,yaw_opt_failure,yaw_opt_ms,"
+                     "process_ms\n";
+    }
     // ae-exposure-mode=1 是 libcamera 的 short 模式：同样亮度下优先短曝光、提高增益，
     // 用来减少目标快速移动时的运动模糊；如果画面明显变暗，可去掉这两个属性。
     const std::string pipeline =
@@ -175,6 +204,12 @@ int main(int argc, char** argv)
     int64 cameraFpsStart = 0;
     double cameraFps = 0.0;
     double processMs = 0.0;
+    double processMsSum = 0.0;
+    double yawOptMsSum = 0.0;
+    int processedFrames = 0;
+    int yawOptCalls = 0;
+    int frameIndex = 0;
+    const int64 runStart = cv::getTickCount();
     while (true)
     {
         const int64 tLoopStart = cv::getTickCount();
@@ -188,6 +223,7 @@ int main(int argc, char** argv)
             break;
         }
         const int64 tAfterRead = cv::getTickCount();
+        double yawOptMs = 0.0;
 
         // 录制视频的分辨率/比例与 Pi 相机不同，统一缩放到 640x480 后再识别。
         if (videoMode && img.size() != videoSize)
@@ -369,6 +405,34 @@ int main(int argc, char** argv)
                 target.yaw = selectedArmor.yaw_err;
                 target.pitch = selectedArmor.pitch_err;
                 target.roll = 0.f;
+
+                // 第一版只在最终选中解上做一次法向 yaw 质量精修。
+                // 结果只进入独立 yaw_opt 字段，不参与控制与协议发送。
+                if (yawOptEnabled)
+                {
+                    const SmallArmorPoseSolution* selectedSolution =
+                        selectedArmor.pnp.activeSolution();
+                    if (selectedSolution != nullptr)
+                    {
+                        const std::array<cv::Point2d, 4> selectedPoints = {
+                            cv::Point2d(selectedArmor.left.bottom),
+                            cv::Point2d(selectedArmor.left.top),
+                            cv::Point2d(selectedArmor.right.top),
+                            cv::Point2d(selectedArmor.right.bottom)};
+                        const int64 tYawOptStart = cv::getTickCount();
+                        selectedArmor.yaw_opt = optimizeSmallArmorNormalYaw(
+                            selectedPoints,
+                            K,
+                            D,
+                            selectedSolution->tvec,
+                            selectedSolution->armorNormalYawDeg);
+                        yawOptMs =
+                            (cv::getTickCount() - tYawOptStart) * 1000.0 /
+                            cv::getTickFrequency();
+                        yawOptMsSum += yawOptMs;
+                        ++yawOptCalls;
+                    }
+                }
             }
             else
             {
@@ -382,7 +446,66 @@ int main(int argc, char** argv)
             link.publishTarget(target.found, target.yaw, target.pitch, target.roll);
         }
 
+        if (yawOptEnabled && target.found && target.armorIndex >= 0 &&
+            target.armorIndex < static_cast<int>(armors.size()))
+        {
+            const Armor& selectedArmor =
+                armors[static_cast<std::size_t>(target.armorIndex)];
+            if (selectedArmor.yaw_opt.ok)
+            {
+                cv::putText(
+                    result,
+                    cv::format("NY %.1f>%.1f E%.2f>%.2f",
+                               selectedArmor.yaw_opt.yawPnpDeg,
+                               selectedArmor.yaw_opt.yawOptDeg,
+                               selectedArmor.yaw_opt.errPnpMeanPx,
+                               selectedArmor.yaw_opt.errOptMeanPx),
+                    cv::Point2f(selectedArmor.center.x - 65, selectedArmor.center.y + 64),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.42, cv::Scalar(255, 200, 0), 1);
+            }
+        }
+
         const int64 tProcessed = cv::getTickCount();
+        processMs = (tProcessed - tAfterRead) * 1000.0 / cv::getTickFrequency();
+        processMsSum += processMs;
+        ++processedFrames;
+
+        if (yawOptLog.is_open())
+        {
+            const bool hasSelected =
+                target.found && target.armorIndex >= 0 &&
+                target.armorIndex < static_cast<int>(armors.size());
+            if (hasSelected)
+            {
+                const Armor& selectedArmor =
+                    armors[static_cast<std::size_t>(target.armorIndex)];
+                const YawOptimizeResult& yawOpt = selectedArmor.yaw_opt;
+                yawOptLog
+                    << frameIndex << ",1," << target.armorIndex << ','
+                    << selectedArmor.yaw_err << ',' << selectedArmor.pitch_err << ','
+                    << selectedArmor.roll_err << ',' << target.yaw << ','
+                    << target.pitch << ',' << target.roll << ','
+                    << quantizeAngleCentiDegrees(target.yaw, 18000) << ','
+                    << quantizeAngleCentiDegrees(target.pitch, 9000) << ','
+                    << quantizeAngleCentiDegrees(target.roll, 18000) << ','
+                    << (yawOptEnabled ? 1 : 0) << ',' << (yawOpt.ok ? 1 : 0) << ','
+                    << selectedArmor.yaw << ',' << yawOpt.yawOptDeg << ','
+                    << yawOpt.yawCoarseDeg << ',' << yawOpt.errPnpMeanPx << ','
+                    << yawOpt.errOptMeanPx << ',' << yawOpt.costPnpPx2 << ','
+                    << yawOpt.costOptPx2 << ',' << yawOpt.gaussNewtonIterations << ','
+                    << (selectedArmor.pnp.ambiguous ? 1 : 0) << ','
+                    << yawOpt.failureReason << ',' << yawOptMs << ','
+                    << processMs << '\n';
+            }
+            else
+            {
+                yawOptLog << frameIndex
+                          << ",0,-1,0,0,0,0,0,0,0,0,0,"
+                          << (yawOptEnabled ? 1 : 0)
+                          << ",0,0,0,0,0,0,0,0,0,0,," << yawOptMs << ','
+                          << processMs << '\n';
+            }
+        }
 
         // ——————————————————————————————————————— 处理 —————————————————————————————————————————————————//
         if (videoMode)
@@ -392,7 +515,6 @@ int main(int argc, char** argv)
         }
         else
         {
-            processMs = (tProcessed - tAfterRead) * 1000.0 / cv::getTickFrequency();
             ++cameraFpsFrames;
             if (cameraFpsStart == 0)
             {
@@ -428,14 +550,24 @@ int main(int argc, char** argv)
                     cv::waitKey(0); // 空格：暂停 按任意键继续
             }
         }
+        ++frameIndex;
     }
 
     if (videoMode)
     {
         videoWriter.release();
+        const double runSeconds =
+            (cv::getTickCount() - runStart) / cv::getTickFrequency();
         std::cout << "视频测试完成，共 " << videoFrames
                   << " 帧，检测到装甲板 " << detectedFrames
                   << " 帧，输出 /home/gimbal/video_result.avi" << std::endl;
+        std::cout << cv::format(
+                         "处理吞吐 %.2f FPS | 平均处理 %.3f ms | yaw优化 %d 次，平均 %.3f ms",
+                         videoFrames / runSeconds,
+                         processedFrames > 0 ? processMsSum / processedFrames : 0.0,
+                         yawOptCalls,
+                         yawOptCalls > 0 ? yawOptMsSum / yawOptCalls : 0.0)
+                  << std::endl;
     }
 
     cap.release();

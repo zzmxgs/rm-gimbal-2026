@@ -3,6 +3,7 @@
 #include "light.hpp"
 #include "small_armor_pnp.hpp"
 #include "gimbal_error_mapper.hpp"
+#include "yaw_opt.hpp"
 
 struct Armor
 {
@@ -22,6 +23,8 @@ struct Armor
     SmallArmorPnPResult pnp;
     // 由独立映射模块生成的协议 v1.0 相对控制误差及 roll 交叉检查。
     GimbalErrorObservation gimbal_error;
+    // 第一版只记录法向 yaw 的质量精修结果，不覆盖上面的 PnP 与控制误差字段。
+    YawOptimizeResult yaw_opt;
     // tv[0] = X 横向 向右为正
     // tv[1] = Y 纵向 向下为正（跟图像 y 一致）
     // tv[2] = Z 深度 沿光轴向前为正

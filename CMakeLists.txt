@@ -17,6 +17,7 @@ add_executable(app
     src/armor.cpp
     src/small_armor_pnp.cpp
     src/gimbal_error_mapper.cpp
+    src/yaw_opt.cpp
     src/protocol.cpp
     src/serial_port.cpp
     src/color_receiver.cpp
