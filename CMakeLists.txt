@@ -67,3 +67,11 @@ add_executable(test_target_tracker
 )
 target_link_libraries(test_target_tracker PRIVATE ${OpenCV_LIBS})
 
+# 小装甲板法向 yaw 一维优化：固定 pitch/roll/tvec，只精修法向 yaw
+add_executable(test_yaw_opt
+    tools/test_yaw_opt.cpp
+    src/yaw_opt.cpp
+    src/small_armor_pnp.cpp
+)
+target_link_libraries(test_yaw_opt PRIVATE ${OpenCV_LIBS})
+
