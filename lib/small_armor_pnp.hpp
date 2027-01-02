@@ -12,6 +12,14 @@
 // - 装甲板坐标系：x 为板面法线，y 指向图中左侧，z 沿灯条向上。
 // - R：装甲板坐标系 -> 相机坐标系；tvec：装甲板原点在相机坐标系中的位置。
 
+struct SmallArmorModel
+{
+    // 左右灯条中心线之间的物理距离。
+    double lightCenterDistanceMeters = 0.135;
+    // 检测到的灯条 top/bottom 两个端点之间的物理长度。
+    double lightLengthMeters = 0.055;
+};
+
 struct SmallArmorPoseSolution
 {
     bool valid = false;
@@ -56,7 +64,8 @@ struct SmallArmorPnPResult
 SmallArmorPnPResult solveSmallArmorPnP(
     const std::array<cv::Point2d, 4>& observedPoints,
     const cv::Mat& cameraMatrix,
-    const cv::Mat& distortionCoefficients);
+    const cv::Mat& distortionCoefficients,
+    const SmallArmorModel& model = {});
 
 // 对连续帧的同一目标比较两组 IPPE 解。两组解重投影误差接近时，优先选择
 // 与上一帧旋转、平移更连续的一组，避免近正面时在两组镜像姿态之间来回跳。

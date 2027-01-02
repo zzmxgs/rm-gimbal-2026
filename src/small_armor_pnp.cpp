@@ -9,9 +9,6 @@
 
 namespace
 {
-constexpr double kSmallArmorLightCenterDistanceMeters = 0.135;
-constexpr double kSmallArmorLightCenterHeightMeters = 0.055;
-
 // 只有两组解误差足够接近时才使用上一帧做时序裁决。
 constexpr double kCloseSolutionAbsolutePx = 0.25;
 constexpr double kCloseSolutionRelative = 0.02;
@@ -122,12 +119,16 @@ double rotationDistanceDeg(const cv::Matx33d& a, const cv::Matx33d& b)
 SmallArmorPnPResult solveSmallArmorPnP(
     const std::array<cv::Point2d, 4>& observedPoints,
     const cv::Mat& cameraMatrix,
-    const cv::Mat& distortionCoefficients)
+    const cv::Mat& distortionCoefficients,
+    const SmallArmorModel& model)
 {
     SmallArmorPnPResult result;
+    if (!(model.lightCenterDistanceMeters > 0.0) ||
+        !(model.lightLengthMeters > 0.0))
+        return result;
 
-    const double halfWidth = kSmallArmorLightCenterDistanceMeters * 0.5;
-    const double halfHeight = kSmallArmorLightCenterHeightMeters * 0.5;
+    const double halfWidth = model.lightCenterDistanceMeters * 0.5;
+    const double halfHeight = model.lightLengthMeters * 0.5;
     const std::vector<cv::Point3d> objectPoints = {
         {0.0, halfWidth, -halfHeight},   // 左灯条下端
         {0.0, halfWidth, halfHeight},    // 左灯条上端

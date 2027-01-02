@@ -8,6 +8,8 @@
 // 这个模块只产生独立的质量观测，不修改 PnP 解、控制误差或串口协议。
 struct YawOptimizeOptions
 {
+    double armorWidthMeters = 0.135;
+    double armorLightLengthMeters = 0.055;
     double armorPitchDeg = 15.0;
     double searchMinDeg = -85.0;
     double searchMaxDeg = 85.0;

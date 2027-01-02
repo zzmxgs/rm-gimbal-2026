@@ -47,6 +47,9 @@ target_link_libraries(test_small_armor_pnp PRIVATE ${OpenCV_LIBS})
 add_executable(mjpeg_to_avi tools/mjpeg_to_avi.cpp)
 target_link_libraries(mjpeg_to_avi PRIVATE ${OpenCV_LIBS})
 
+add_executable(video_frame_dump tools/video_frame_dump.cpp)
+target_link_libraries(video_frame_dump PRIVATE ${OpenCV_LIBS})
+
 # 视觉 -> 电控 v1.0 串口帧、CRC 和角度量化测试
 add_executable(test_protocol_v1
     tools/test_protocol_v1.cpp

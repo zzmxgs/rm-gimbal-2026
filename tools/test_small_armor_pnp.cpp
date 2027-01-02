@@ -110,6 +110,43 @@ int main()
         ok &= check(selected == 1, "pose selector did not prefer temporal continuity");
     }
 
+    // 自制模拟板宽 135 mm、灯条长 72.4 mm 时，使用相同实测模型应恢复真实平移；
+    // 若仍套标准 55 mm，深度会因宽高约束冲突而明显变短。
+    {
+        const SmallArmorModel simulatedModel{0.135, 0.0724};
+        const double simulatedHalfHeight = simulatedModel.lightLengthMeters * 0.5;
+        const std::vector<cv::Point3d> simulatedPoints = {
+            {0.0, 0.0675, -simulatedHalfHeight},
+            {0.0, 0.0675, simulatedHalfHeight},
+            {0.0, -0.0675, simulatedHalfHeight},
+            {0.0, -0.0675, -simulatedHalfHeight}};
+        const cv::Vec3d simulatedTvec = {0.0, 0.0, 1.0};
+        cv::Rodrigues(cv::Mat(uprightR), rvec);
+        cv::projectPoints(simulatedPoints,
+                          rvec,
+                          simulatedTvec,
+                          cameraMatrix,
+                          distortion,
+                          projected);
+        const std::array<cv::Point2d, 4> simulatedObserved = {
+            projected[0], projected[1], projected[2], projected[3]};
+        const SmallArmorPnPResult matched =
+            solveSmallArmorPnP(simulatedObserved, cameraMatrix, distortion, simulatedModel);
+        const SmallArmorPnPResult standard =
+            solveSmallArmorPnP(simulatedObserved, cameraMatrix, distortion);
+        const SmallArmorPoseSolution* matchedSolution = matched.activeSolution();
+        const SmallArmorPoseSolution* standardSolution = standard.activeSolution();
+        ok &= check(matchedSolution != nullptr && standardSolution != nullptr,
+                    "simulated-height PnP returned no solution");
+        if (matchedSolution != nullptr && standardSolution != nullptr)
+        {
+            ok &= check(nearlyEqual(matchedSolution->tvec[2], 1.0, 1e-4),
+                        "matched simulated light length did not recover one-meter depth");
+            ok &= check(standardSolution->tvec[2] < matchedSolution->tvec[2] - 0.1,
+                        "standard 55 mm model did not reproduce depth compression");
+        }
+    }
+
     if (!ok)
         return 1;
 

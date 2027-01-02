@@ -9,8 +9,6 @@
 
 namespace
 {
-constexpr double kSmallArmorWidthMeters = 0.135;
-constexpr double kSmallArmorHeightMeters = 0.055;
 constexpr double kPi = 3.14159265358979323846;
 
 struct ProjectionParameters
@@ -60,6 +58,8 @@ bool prepareParameters(
     const cv::Mat& cameraMatrix,
     const cv::Mat& distortionCoefficients,
     const cv::Vec3d& tvecRaw,
+    double armorWidthMeters,
+    double armorLightLengthMeters,
     double pitchDeg,
     ProjectionParameters& parameters)
 {
@@ -69,6 +69,8 @@ bool prepareParameters(
         return false;
     if (!std::isfinite(tvecRaw[0]) || !std::isfinite(tvecRaw[1]) ||
         !std::isfinite(tvecRaw[2]) || tvecRaw[2] <= 0.0)
+        return false;
+    if (!(armorWidthMeters > 0.0) || !(armorLightLengthMeters > 0.0))
         return false;
     for (const auto& point : observedPoints)
     {
@@ -107,8 +109,8 @@ bool prepareParameters(
         parameters.observedIdeal[i] = undistorted[i];
     }
 
-    const double halfWidth = kSmallArmorWidthMeters * 0.5;
-    const double halfHeight = kSmallArmorHeightMeters * 0.5;
+    const double halfWidth = armorWidthMeters * 0.5;
+    const double halfHeight = armorLightLengthMeters * 0.5;
     parameters.objectPoints = {
         {0.0, halfWidth, -halfHeight},
         {0.0, halfWidth, halfHeight},
@@ -299,6 +301,8 @@ YawOptimizeResult optimizeSmallArmorNormalYaw(
                            cameraMatrix,
                            distortionCoefficients,
                            tvecRaw,
+                           options.armorWidthMeters,
+                           options.armorLightLengthMeters,
                            options.armorPitchDeg,
                            parameters))
     {

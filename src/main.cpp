@@ -67,7 +67,9 @@ int main(int argc, char** argv)
         yawOptLog << "frame,found,armor_index,control_yaw_raw,"
                      "control_pitch_raw,control_roll_raw,target_yaw_sent,"
                      "target_pitch_sent,target_roll_sent,sent_yaw_raw,"
-                     "sent_pitch_raw,sent_roll_raw,yaw_opt_enabled,"
+                     "sent_pitch_raw,sent_roll_raw,distance_m,tvec_x_m,"
+                     "tvec_y_m,tvec_z_m,light_separation_px,light_height_px,"
+                     "color_threshold_used,yaw_opt_enabled,"
                      "yaw_opt_ok,normal_yaw_pnp,normal_yaw_opt,yaw_coarse,"
                      "err_pnp_px,err_opt_px,cost_pnp_px2,cost_opt_px2,"
                      "gn_iterations,ambiguous,yaw_opt_failure,yaw_opt_ms,"
@@ -91,6 +93,28 @@ int main(int argc, char** argv)
         else
             std::cerr << "GIMBAL_RECORD_FPS 无效，使用默认值" << std::endl;
     }
+
+    // 标准小装甲板默认 135/55 mm；自制模拟板可用环境变量提供实测尺寸。
+    SmallArmorModel smallArmorModel;
+    if (const char* widthEnv = std::getenv("GIMBAL_ARMOR_WIDTH_MM"))
+    {
+        const double parsed = std::atof(widthEnv);
+        if (std::isfinite(parsed) && parsed > 0.0)
+            smallArmorModel.lightCenterDistanceMeters = parsed / 1000.0;
+    }
+    if (const char* heightEnv = std::getenv("GIMBAL_ARMOR_HEIGHT_MM"))
+    {
+        const double parsed = std::atof(heightEnv);
+        if (std::isfinite(parsed) && parsed > 0.0)
+            smallArmorModel.lightLengthMeters = parsed / 1000.0;
+    }
+    std::cout << cv::format("小装甲板 PnP 模型: 宽 %.2f mm, 灯条长度 %.2f mm",
+                            smallArmorModel.lightCenterDistanceMeters * 1000.0,
+                            smallArmorModel.lightLengthMeters * 1000.0)
+              << std::endl;
+    YawOptimizeOptions yawOptOptions;
+    yawOptOptions.armorWidthMeters = smallArmorModel.lightCenterDistanceMeters;
+    yawOptOptions.armorLightLengthMeters = smallArmorModel.lightLengthMeters;
     // ae-exposure-mode=1 是 libcamera 的 short 模式：同样亮度下优先短曝光、提高增益，
     // 用来减少目标快速移动时的运动模糊；如果画面明显变暗，可去掉这两个属性。
     const std::string pipeline =
@@ -135,6 +159,8 @@ int main(int argc, char** argv)
     int colorTopHatThreshold = g_color_tophat_threshold;
     bool useTophat = g_use_tophat;
     bool useColorTophat = g_use_color_tophat;
+    bool adaptiveColorTophat = false;
+    int fallbackColorThreshold = colorTopHatThreshold;
     if (videoMode && argc >= 4)
     {
         const std::string mode = argv[3];
@@ -161,6 +187,8 @@ int main(int argc, char** argv)
             }
             useColorTophat = true;
             useTophat = false;
+            // 命令行显式 color:X 时严格按指定阈值测试，不自动回退。
+            adaptiveColorTophat = false;
         }
         else
         {
@@ -172,6 +200,20 @@ int main(int argc, char** argv)
             }
             useTophat = false;
             useColorTophat = false;
+        }
+    }
+    if (!(videoMode && argc >= 4) && useColorTophat)
+    {
+        const char* adaptiveEnv = std::getenv("GIMBAL_ADAPTIVE_COLOR_THRESHOLD");
+        const bool enabled =
+            !(adaptiveEnv != nullptr && std::string(adaptiveEnv) == "0");
+        if (enabled && colorTopHatThreshold < 80)
+        {
+            // 高亮模拟板的亮芯需要较高阈值才能避免发光外缘粘连；
+            // 高阈值没有装甲板时再回退到原低阈值，保留暗/远目标能力。
+            fallbackColorThreshold = colorTopHatThreshold;
+            colorTopHatThreshold = 80;
+            adaptiveColorTophat = true;
         }
     }
 
@@ -339,42 +381,59 @@ int main(int argc, char** argv)
         }
 
         // ——————————————————————————————————————— 识别部分 —————————————————————————————————————————————————//
-        std::vector<std::vector<cv::Point>> contours;
-        cv::findContours(bin_img, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-
         std::vector<Light> light_bars;
-        light_bars.reserve(contours.size());
-        for (auto &c : contours)
-        {
-            if (c.size() < 5)
-                continue;
-            Light l = makelight(cv::minAreaRect(c));
-            const float rectArea = l.rect.size.width * l.rect.size.height;
-            l.fill = rectArea > 0.f ? static_cast<float>(cv::contourArea(c) / rectArea) : 0.f;
-            if (!islight(l))
-                continue;
-            l.color = detectcolor(frame, c, l.rect);
-            if (l.color == -1)
-                continue;
-            l.id = static_cast<int>(light_bars.size());
-            light_bars.push_back(l);
-        }
-
         std::vector<Armor> armors;
-        armors.reserve(light_bars.size());
-        for (size_t i = 0; i < light_bars.size(); ++i)
+        const auto detectFromBinary = [&](const cv::Mat& binary,
+                                          std::vector<Light>& lights,
+                                          std::vector<Armor>& candidates)
         {
-            for (size_t j = i + 1; j < light_bars.size(); ++j)
+            cv::Mat mutableBinary = binary.clone();
+            std::vector<std::vector<cv::Point>> contours;
+            cv::findContours(mutableBinary, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+            lights.clear();
+            lights.reserve(contours.size());
+            for (auto& c : contours)
             {
-                if (containlight(light_bars[i], light_bars[j], light_bars))
+                if (c.size() < 5)
                     continue;
-                Armor a;
-                if (!matcharmor(light_bars[i], light_bars[j], a))
+                Light l = makelight(cv::minAreaRect(c));
+                const float rectArea = l.rect.size.width * l.rect.size.height;
+                l.fill = rectArea > 0.f ? static_cast<float>(cv::contourArea(c) / rectArea) : 0.f;
+                if (!islight(l))
                     continue;
-                armors.push_back(a);
+                l.color = detectcolor(frame, c, l.rect);
+                if (l.color == -1)
+                    continue;
+                l.id = static_cast<int>(lights.size());
+                lights.push_back(l);
             }
+
+            candidates.clear();
+            candidates.reserve(lights.size());
+            for (size_t i = 0; i < lights.size(); ++i)
+            {
+                for (size_t j = i + 1; j < lights.size(); ++j)
+                {
+                    if (containlight(lights[i], lights[j], lights))
+                        continue;
+                    Armor a;
+                    if (!matcharmor(lights[i], lights[j], a))
+                        continue;
+                    candidates.push_back(a);
+                }
+            }
+            deduplicateArmors(candidates);
+        };
+
+        int usedColorThreshold = useColorTophat ? colorTopHatThreshold : 0;
+        detectFromBinary(bin_img, light_bars, armors);
+        if (adaptiveColorTophat && armors.empty())
+        {
+            cv::threshold(top, bin_img, fallbackColorThreshold, 255, cv::THRESH_BINARY);
+            detectFromBinary(bin_img, light_bars, armors);
+            usedColorThreshold = fallbackColorThreshold;
         }
-        deduplicateArmors(armors);
         if (videoMode && !armors.empty())
         {
             ++detectedFrames;
@@ -401,7 +460,7 @@ int main(int argc, char** argv)
                 cv::Point2d(a.left.top),
                 cv::Point2d(a.right.top),
                 cv::Point2d(a.right.bottom)};
-            a.pnp = solveSmallArmorPnP(observedPoints, K, D);
+            a.pnp = solveSmallArmorPnP(observedPoints, K, D, smallArmorModel);
 
             SmallArmorPoseSolution heuristicSolution;
             if (a.pnp.preferredIndex >= 0)
@@ -488,7 +547,8 @@ int main(int argc, char** argv)
                             K,
                             D,
                             selectedSolution->tvec,
-                            selectedSolution->armorNormalYawDeg);
+                            selectedSolution->armorNormalYawDeg,
+                            yawOptOptions);
                         yawOptMs =
                             (cv::getTickCount() - tYawOptStart) * 1000.0 /
                             cv::getTickFrequency();
@@ -551,6 +611,11 @@ int main(int argc, char** argv)
                     << quantizeAngleCentiDegrees(target.yaw, 18000) << ','
                     << quantizeAngleCentiDegrees(target.pitch, 9000) << ','
                     << quantizeAngleCentiDegrees(target.roll, 18000) << ','
+                    << selectedArmor.distance << ',' << selectedArmor.tvec[0] << ','
+                    << selectedArmor.tvec[1] << ',' << selectedArmor.tvec[2] << ','
+                    << cv::norm(selectedArmor.right.center - selectedArmor.left.center) << ','
+                    << 0.5 * (selectedArmor.left.length + selectedArmor.right.length) << ','
+                    << usedColorThreshold << ','
                     << (yawOptEnabled ? 1 : 0) << ',' << (yawOpt.ok ? 1 : 0) << ','
                     << selectedArmor.yaw << ',' << yawOpt.yawOptDeg << ','
                     << yawOpt.yawCoarseDeg << ',' << yawOpt.errPnpMeanPx << ','
@@ -563,8 +628,8 @@ int main(int argc, char** argv)
             else
             {
                 yawOptLog << frameIndex
-                          << ",0,-1,0,0,0,0,0,0,0,0,0,"
-                          << (yawOptEnabled ? 1 : 0)
+                          << ",0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,"
+                          << "0," << (yawOptEnabled ? 1 : 0)
                           << ",0,0,0,0,0,0,0,0,0,0,," << yawOptMs << ','
                           << processMs << '\n';
             }
