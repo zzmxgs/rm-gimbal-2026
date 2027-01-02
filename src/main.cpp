@@ -7,6 +7,7 @@
 #include "protocol.hpp"
 
 #include <cmath>
+#include <csignal>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -15,6 +16,17 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgproc.hpp>
+#include <unistd.h>
+
+namespace
+{
+volatile std::sig_atomic_t gStopRequested = 0;
+
+void requestStop(int)
+{
+    gStopRequested = 1;
+}
+}
 
 int main(int argc, char** argv)
 {
@@ -24,6 +36,16 @@ int main(int argc, char** argv)
     const bool videoMode = (argc >= 2);
     // 设置 GIMBAL_HEADLESS=1 时不弹窗，只跑采集/识别/串口，便于测控制帧率。
     const bool headless = (std::getenv("GIMBAL_HEADLESS") != nullptr);
+    // VSCode Remote-SSH 终端通常没有 DISPLAY。若 Pi 上已有 :0 桌面/VNC，
+    // 自动接入它，使直接执行 ./build/app 也能显示 OpenCV 窗口。
+    if (!videoMode && !headless && std::getenv("DISPLAY") == nullptr &&
+        access("/tmp/.X11-unix/X0", F_OK) == 0)
+    {
+        setenv("DISPLAY", ":0", 1);
+        if (std::getenv("XAUTHORITY") == nullptr &&
+            access("/home/gimbal/.Xauthority", R_OK) == 0)
+            setenv("XAUTHORITY", "/home/gimbal/.Xauthority", 1);
+    }
     // 固定 pitch/roll 的法向 yaw 优化只适用于特定比赛安装姿态，
     // 因此默认关闭；仅 GIMBAL_YAW_OPT=1 时作为实验模块运行。
     const char* yawOptEnv = std::getenv("GIMBAL_YAW_OPT");
@@ -50,6 +72,22 @@ int main(int argc, char** argv)
                      "err_pnp_px,err_opt_px,cost_pnp_px2,cost_opt_px2,"
                      "gn_iterations,ambiguous,yaw_opt_failure,yaw_opt_ms,"
                      "process_ms\n";
+    }
+
+    // 相机模式可同步录制带识别框的 AVI；录制不改变检测、跟踪或串口。
+    const char* annotatedRecordEnv = std::getenv("GIMBAL_RECORD_ANNOTATED");
+    const bool recordAnnotated =
+        !videoMode && annotatedRecordEnv != nullptr && annotatedRecordEnv[0] != '\0';
+    const std::string annotatedRecordPath =
+        recordAnnotated ? std::string(annotatedRecordEnv) : std::string();
+    double annotatedRecordFps = 20.0;
+    if (const char* fpsEnv = std::getenv("GIMBAL_RECORD_FPS"))
+    {
+        const double parsed = std::atof(fpsEnv);
+        if (std::isfinite(parsed) && parsed >= 5.0 && parsed <= 60.0)
+            annotatedRecordFps = parsed;
+        else
+            std::cerr << "GIMBAL_RECORD_FPS 无效，使用 20 FPS" << std::endl;
     }
     // ae-exposure-mode=1 是 libcamera 的 short 模式：同样亮度下优先短曝光、提高增益，
     // 用来减少目标快速移动时的运动模糊；如果画面明显变暗，可去掉这两个属性。
@@ -175,6 +213,7 @@ int main(int argc, char** argv)
     }
 
     cv::VideoWriter videoWriter;
+    cv::VideoWriter annotatedWriter;
     cv::Size videoSize(640, 480);
     if (nativeVideo)
     {
@@ -196,6 +235,26 @@ int main(int argc, char** argv)
             return -1;
         }
     }
+    if (recordAnnotated)
+    {
+        annotatedWriter.open(annotatedRecordPath,
+                             cv::VideoWriter::fourcc('M', 'J', 'P', 'G'),
+                             annotatedRecordFps,
+                             cv::Size(640, 480));
+        if (!annotatedWriter.isOpened())
+        {
+            std::cerr << "无法创建实时录制文件: " << annotatedRecordPath
+                      << std::endl;
+            return -1;
+        }
+        std::cout << "实时识别录制: " << annotatedRecordPath << " @ "
+                  << annotatedRecordFps << " FPS，Ctrl+C 正常结束并保存"
+                  << std::endl;
+    }
+
+    gStopRequested = 0;
+    std::signal(SIGINT, requestStop);
+    std::signal(SIGTERM, requestStop);
 
     TargetTracker tracker;
     SmallArmorPoseSelector poseSelector;
@@ -209,9 +268,10 @@ int main(int argc, char** argv)
     double yawOptMsSum = 0.0;
     int processedFrames = 0;
     int yawOptCalls = 0;
+    int annotatedFrames = 0;
     int frameIndex = 0;
     const int64 runStart = cv::getTickCount();
-    while (true)
+    while (!gStopRequested)
     {
         const int64 tLoopStart = cv::getTickCount();
         cap.read(img);
@@ -538,6 +598,14 @@ int main(int argc, char** argv)
                             cv::Point(10, result.rows - 15),
                             cv::FONT_HERSHEY_SIMPLEX, 0.55,
                             cv::Scalar(0, 255, 255), 2);
+            }
+            if (recordAnnotated)
+            {
+                annotatedWriter.write(result);
+                ++annotatedFrames;
+            }
+            if (!headless)
+            {
                 cv::imshow("result", result);
 
                 int key = cv::waitKey(1);
@@ -569,6 +637,13 @@ int main(int argc, char** argv)
                          yawOptCalls,
                          yawOptCalls > 0 ? yawOptMsSum / yawOptCalls : 0.0)
                   << std::endl;
+    }
+
+    if (recordAnnotated)
+    {
+        annotatedWriter.release();
+        std::cout << "实时识别录制完成: " << annotatedRecordPath << "，共 "
+                  << annotatedFrames << " 帧" << std::endl;
     }
 
     cap.release();
