@@ -25,6 +25,7 @@ add_executable(app
     src/aim_target.cpp
     src/target_tracker.cpp
     src/tracker1d.cpp
+    src/angle_kalman_filter.cpp
 )
 target_link_libraries(app PRIVATE ${OpenCV_LIBS} Threads::Threads)
 
@@ -68,6 +69,7 @@ add_executable(test_target_tracker
     tools/test_target_tracker.cpp
     src/target_tracker.cpp
     src/tracker1d.cpp
+    src/angle_kalman_filter.cpp
 )
 target_link_libraries(test_target_tracker PRIVATE ${OpenCV_LIBS})
 

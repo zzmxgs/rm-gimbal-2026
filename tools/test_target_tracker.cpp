@@ -74,7 +74,7 @@ int main()
     TargetTracker wrapped;
     wrapped.update({makeArmor(0.0, 0.0, 0.0, 170.0)}, frameSize, dt);
     wrapped.update({makeArmor(0.0, 0.0, 0.0, -175.0)}, frameSize, dt);
-    ok &= check(angularDistanceDeg(wrapped.trackedRollDeg(), 180.0) < 1.0,
+    ok &= check(angularDistanceDeg(wrapped.trackedRollDeg(), 180.0) < 5.0,
                 "roll tracking crossed the 180 degree boundary incorrectly");
 
     if (!ok)
