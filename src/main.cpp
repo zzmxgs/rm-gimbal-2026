@@ -80,14 +80,16 @@ int main(int argc, char** argv)
         !videoMode && annotatedRecordEnv != nullptr && annotatedRecordEnv[0] != '\0';
     const std::string annotatedRecordPath =
         recordAnnotated ? std::string(annotatedRecordEnv) : std::string();
-    double annotatedRecordFps = 20.0;
+    // x11vnc/imshow 在 Pi 3B 上约 9～10 FPS；无窗口模式约 19～20 FPS。
+    // 默认值按实际处理速度设置，避免实时显示录制回放明显加速。
+    double annotatedRecordFps = headless ? 20.0 : 10.0;
     if (const char* fpsEnv = std::getenv("GIMBAL_RECORD_FPS"))
     {
         const double parsed = std::atof(fpsEnv);
         if (std::isfinite(parsed) && parsed >= 5.0 && parsed <= 60.0)
             annotatedRecordFps = parsed;
         else
-            std::cerr << "GIMBAL_RECORD_FPS 无效，使用 20 FPS" << std::endl;
+            std::cerr << "GIMBAL_RECORD_FPS 无效，使用默认值" << std::endl;
     }
     // ae-exposure-mode=1 是 libcamera 的 short 模式：同样亮度下优先短曝光、提高增益，
     // 用来减少目标快速移动时的运动模糊；如果画面明显变暗，可去掉这两个属性。

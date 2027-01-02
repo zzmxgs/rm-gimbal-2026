@@ -15,5 +15,5 @@ echo "VNC 桌面: $(hostname).local:5900（显示 DISPLAY=$DISPLAY）"
 echo "实时识别窗口和录制同时进行；按 Ctrl+C 正常停止并写完 AVI。"
 
 GIMBAL_RECORD_ANNOTATED="$output" \
-GIMBAL_RECORD_FPS="${GIMBAL_RECORD_FPS:-20}" \
+GIMBAL_RECORD_FPS="${GIMBAL_RECORD_FPS:-10}" \
 exec ./build/app
